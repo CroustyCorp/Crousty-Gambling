@@ -1,0 +1,1854 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VICE CROUSTY GAMBLING</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Montserrat:wght@600;700;800&family=Yellowtail&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --bg-twilight: #06010f;
+      --neon-pink: #ff1e7a;
+      --neon-cyan: #00f0ff;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background-color: var(--bg-twilight);
+      color: #f8fafc;
+      font-family: 'Montserrat', sans-serif;
+      overflow: hidden;
+    }
+
+    .font-gta {
+      font-family: 'Bebas Neue', sans-serif;
+    }
+
+    .font-vice {
+      font-family: 'Yellowtail', cursive;
+    }
+
+    /* Canvas principal plein écran */
+    #vice-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+      display: block;
+    }
+
+    /* Vignette cinématique subtile */
+    .cinematic-vignette {
+      position: fixed;
+      inset: 0;
+      background: radial-gradient(circle at 50% 45%, transparent 50%, rgba(3, 1, 8, 0.82) 100%);
+      z-index: 5;
+      pointer-events: none;
+    }
+
+    /* Flash néon lors de l'arrivée à l'horizon */
+    #transition-flash {
+      position: fixed;
+      inset: 0;
+      background: radial-gradient(circle, #ffffff 0%, #ff1e7a 55%, #06010f 100%);
+      opacity: 0;
+      z-index: 60;
+      pointer-events: none;
+      transition: opacity 0.7s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    /* Interface d'introduction minimaliste */
+    #intro-ui {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      align-items: center;
+      padding: 36px 24px 44px 24px;
+      transition: opacity 0.9s ease, transform 1.2s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    #intro-ui.nitro-exit {
+      opacity: 0;
+      transform: scale(1.14);
+      pointer-events: none;
+    }
+
+    /* Animation d'apparition du logo */
+    @keyframes logoSlam {
+      0% {
+        opacity: 0;
+        transform: scale(1.32) translateY(-14px);
+        filter: blur(12px) brightness(1.8);
+      }
+      70% {
+        opacity: 1;
+        transform: scale(0.99) translateY(1px);
+        filter: blur(0px) brightness(1.05);
+      }
+      100% {
+        opacity: 1;
+        transform: scale(1) translateY(0);
+        filter: blur(0px) brightness(1);
+      }
+    }
+
+    .logo-reveal {
+      animation: logoSlam 1.1s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    /* Titre Chrome Vice */
+    .chrome-title {
+      background: linear-gradient(
+        180deg,
+        #ffffff 0%,
+        #e2e8f0 32%,
+        #475569 49%,
+        #0f172a 52%,
+        #ff70a6 78%,
+        #ffffff 100%
+      );
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      filter: drop-shadow(0 6px 0 #1e0936) drop-shadow(0 0 28px rgba(255, 30, 122, 0.6));
+    }
+
+    /* Script Néon Vice "Crousty" */
+    .neon-script {
+      color: #ff9ec7;
+      text-shadow:
+        0 0 6px #ffffff,
+        0 0 18px #ff1e7a,
+        0 0 38px #ff1e7a,
+        0 0 70px #d946ef;
+      transform: rotate(-4deg);
+    }
+
+    /* Sous-titre néon cyan "GAMBLING" */
+    .neon-gambling {
+      color: #e0f2fe;
+      text-shadow:
+        0 0 8px #ffffff,
+        0 0 18px #00f0ff,
+        0 0 38px #00f0ff;
+    }
+
+    /* Emblème Crousty stylisé dans le thème Vice City / Néon */
+    .crousty-badge-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+    }
+
+    .crousty-badge-wrap::before {
+      content: '';
+      position: absolute;
+      inset: 8%;
+      border-radius: 9999px;
+      background: radial-gradient(circle, rgba(255, 30, 122, 0.52) 0%, rgba(0, 240, 255, 0.25) 55%, transparent 75%);
+      filter: blur(18px);
+      z-index: 0;
+      pointer-events: none;
+    }
+
+    #crousty-emblem {
+      position: relative;
+      z-index: 10;
+      display: block;
+      margin: 0 auto;
+      opacity: 0.90;
+      filter:
+        contrast(1.12)
+        saturate(1.28)
+        drop-shadow(0 0 3px rgba(255, 255, 255, 0.7))
+        drop-shadow(0 0 14px rgba(255, 30, 122, 0.9))
+        drop-shadow(0 0 28px rgba(0, 240, 255, 0.6));
+      transition: transform 0.4s ease;
+    }
+
+    /* Bouton JOUER épuré */
+    @keyframes neonButtonPulse {
+      0%, 100% {
+        box-shadow: 0 0 24px rgba(255, 30, 122, 0.55), inset 0 0 12px rgba(255, 30, 122, 0.25);
+        border-color: #ff1e7a;
+      }
+      50% {
+        box-shadow: 0 0 40px rgba(255, 30, 122, 0.9), inset 0 0 18px rgba(255, 30, 122, 0.45);
+        border-color: #ff70a6;
+      }
+    }
+
+    .btn-vice-play {
+      animation: neonButtonPulse 2.4s infinite ease-in-out;
+      background: rgba(10, 3, 22, 0.88);
+    }
+
+    .btn-vice-play:hover {
+      background: #ff1e7a;
+      color: #ffffff;
+      transform: scale(1.05);
+    }
+
+    /* Écran Hub vierge prêt pour la suite du jeu */
+    #hub-shell {
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      display: flex;
+      flex-direction: column;
+      background: radial-gradient(circle at 50% 0%, rgba(255, 30, 122, 0.12) 0%, #06010f 70%);
+      opacity: 0;
+      pointer-events: none;
+      transform: scale(0.98);
+      transition: opacity 0.85s ease, transform 0.85s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    #hub-shell.active {
+      opacity: 1;
+      pointer-events: auto;
+      transform: scale(1);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Canvas animé Vice City -->
+  <canvas id="vice-canvas"></canvas>
+
+  <!-- Vignette cinématique -->
+  <div class="cinematic-vignette"></div>
+  <div id="transition-flash"></div>
+
+  <!-- =========================================================
+       1. INTERFACE D'INTRODUCTION MINIMALISTE & ULTRA-PRO
+       ========================================================= -->
+  <div id="intro-ui">
+    <!-- Haut : Emblème Crousty aligné avec VICE et GAMBLING -->
+    <div id="logo-wrapper" class="relative opacity-0 select-none text-center mt-2 sm:mt-4 md:mt-6 pointer-events-none flex flex-col items-center justify-center w-full">
+      <div class="crousty-badge-wrap -mb-5 sm:-mb-7">
+        <img
+          id="crousty-emblem"
+          src="https://i.postimg.cc/3w9WWJB9/4.png"
+          alt="Crousty"
+          onerror="if(!this.dataset.f){this.dataset.f='1';this.src='crousty.png';}else{this.style.display='none';}"
+          class="w-36 sm:w-48 md:w-56 h-auto object-contain"
+        />
+      </div>
+      <div class="relative flex flex-col items-center justify-center z-20 w-full">
+        <h1 class="font-gta text-7xl sm:text-8xl md:text-9xl lg:text-[9.5rem] tracking-[0.1em] pl-[0.1em] leading-none chrome-title text-center">
+          VICE
+        </h1>
+        <div class="font-vice text-5xl sm:text-6xl md:text-7xl lg:text-8xl neon-script -mt-6 sm:-mt-8 md:-mt-10 text-center">
+          Crousty
+        </div>
+        <div class="font-gta text-2xl sm:text-3xl md:text-4xl lg:text-5xl tracking-[0.38em] pl-[0.38em] neon-gambling mt-1.5 text-center">
+          GAMBLING
+        </div>
+      </div>
+    </div>
+
+    <!-- Bas : Barre de chargement centrée rose néon unie OU bouton JOUER -->
+    <div class="w-full flex flex-col items-center justify-end min-h-[76px]">
+      
+      <!-- Barre de chargement épaisse et unie (#ff1e7a) -->
+      <div id="gta-loader-container" class="w-full max-w-lg mx-auto transition-opacity duration-300">
+        <div class="w-full h-4 bg-[#090314]/90 rounded-full overflow-hidden border-2 border-white/20 p-[2px] shadow-[0_8px_30px_rgba(0,0,0,0.9)]">
+          <div id="gta-progress-fill" class="h-full w-0 rounded-full bg-[#ff1e7a] shadow-[0_0_16px_#ff1e7a] transition-all duration-150"></div>
+        </div>
+      </div>
+
+      <!-- Bouton JOUER épuré -->
+      <div id="enter-cta-box" class="hidden items-center justify-center">
+        <button onclick="enterViceCity()" class="btn-vice-play px-24 sm:px-32 py-3.5 rounded-full border-2 text-white font-gta text-3xl tracking-[0.28em] uppercase backdrop-blur-md transition-all duration-200 cursor-pointer">
+          JOUER
+        </button>
+      </div>
+
+    </div>
+
+  </div>
+
+  <!-- =========================================================
+       2. ÉCRAN DE SECOURS (AFFICHÉ SI login.html N'EST PAS TROUVÉ)
+       ========================================================= -->
+  <div id="hub-shell">
+    <div class="w-full h-full flex flex-col items-center justify-center p-6 relative">
+      <button onclick="startIntroSequence()" class="absolute top-6 right-6 z-20 px-5 py-2.5 rounded-full border border-white/15 bg-[#0b0418]/85 hover:bg-[#ff1e7a] hover:border-[#ff1e7a] text-white/80 hover:text-white font-semibold text-xs uppercase tracking-[0.18em] backdrop-blur-md transition-all duration-200 cursor-pointer shadow-lg">
+        ↺ Rejouer l'intro
+      </button>
+      <div class="w-full max-w-xl rounded-3xl border border-white/15 bg-[#0b0418]/85 backdrop-blur-md p-8 sm:p-10 text-center shadow-[0_20px_60px_rgba(0,0,0,0.85)]">
+        <div class="inline-block px-4 py-1.5 rounded-full bg-[#ff1e7a]/15 border border-[#ff1e7a]/40 text-[#ff70a6] text-xs font-bold uppercase tracking-[0.2em] mb-4">
+          Intro terminée
+        </div>
+        <h2 class="font-gta text-4xl sm:text-5xl tracking-[0.12em] text-white mb-3">
+          REDIRECTION VERS <span class="text-[#00f0ff]">LOGIN.HTML</span>
+        </h2>
+        <p class="text-sm text-slate-300 leading-relaxed mb-7">
+          Dès que <code class="text-[#00f0ff] font-semibold">login.html</code> sera placé dans le même dossier que <code class="text-[#ff70a6] font-semibold">index.html</code>, la transition vers la page de connexion se fera automatiquement à la fin du turbo.
+        </p>
+        <div class="flex flex-wrap items-center justify-center gap-3">
+          <a href="login.html" class="px-7 py-3 rounded-full bg-[#ff1e7a] hover:bg-[#ff3b8d] text-white font-gta text-xl tracking-[0.2em] uppercase transition-all duration-200 shadow-[0_0_24px_rgba(255,30,122,0.5)]">
+            Ouvrir login.html
+          </a>
+          <button onclick="startIntroSequence()" class="px-7 py-3 rounded-full border border-white/20 bg-white/5 hover:bg-white/10 text-white font-semibold text-xs uppercase tracking-[0.18em] transition-all duration-200 cursor-pointer">
+            ↺ Rejouer l'intro
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================
+    // 1. SCÈNE MIAMI / OCEAN DRIVE HAUTE QUALITÉ (CANVAS 2D)
+    // =========================================================
+    const canvas = document.getElementById('vice-canvas');
+    const ctx = canvas.getContext('2d');
+
+    let width = 0;
+    let height = 0;
+    let roadOffset = 0;
+    let roadSpeed = 12;
+    let palmScroll = 0;
+    let stars = [];
+    let skylineTowers = [];
+    let fallingChips = [];
+    let speedLines = [];
+    let roadSparks = [];
+    let roadPuddles = [];
+    let chopper = {
+      x: -140,
+      y: 0,
+      dir: 1,
+      speed: 1.45,
+      scale: 0.85
+    };
+
+    const car = {
+      nitroActive: false,
+      launchProgress: 0, // 0 -> 1 sur 2.8 secondes
+      screenShake: 0
+    };
+
+    function resizeScene() {
+      width = canvas.width = Math.max(window.innerWidth || 0, document.documentElement.clientWidth || 0, 320);
+      height = canvas.height = Math.max(window.innerHeight || 0, document.documentElement.clientHeight || 0, 320);
+      initStars();
+      initFallingChips();
+      generateMiamiSkyline();
+      if (!chopper.y) chopper.y = height * 0.17;
+    }
+    window.addEventListener('resize', resizeScene);
+
+    function initStars() {
+      stars = [];
+      for (let i = 0; i < 65; i++) {
+        stars.push({
+          x: Math.random() * width,
+          y: Math.random() * (height * 0.42),
+          r: Math.random() * 1.3 + 0.3,
+          phase: Math.random() * Math.PI * 2
+        });
+      }
+    }
+
+    // Initialisation des jetons de casino multicolores qui tombent du ciel
+    function initFallingChips() {
+      const chipPalettes = [
+        { main: '#ff1e7a', edge: '#9d174d', stripe: '#ffffff' }, // Rose néon
+        { main: '#00f0ff', edge: '#0369a1', stripe: '#ffffff' }, // Cyan électrique
+        { main: '#f59e0b', edge: '#92400e', stripe: '#fef08a' }, // Or
+        { main: '#10b981', edge: '#065f46', stripe: '#ffffff' }, // Émeraude
+        { main: '#ef4444', edge: '#7f1d1d', stripe: '#ffffff' }, // Rouge casino
+        { main: '#a855f7', edge: '#581c87', stripe: '#f3e8ff' }  // Violet
+      ];
+
+      fallingChips = [];
+      const count = Math.min(34, Math.max(18, Math.floor(width / 42)));
+      for (let i = 0; i < count; i++) {
+        fallingChips.push({
+          x: Math.random() * width,
+          y: Math.random() * height,
+          r: 10 + Math.random() * 8,
+          vy: 1.4 + Math.random() * 2.2,
+          vx: (Math.random() - 0.5) * 0.8,
+          rot: Math.random() * Math.PI * 2,
+          vRot: (Math.random() - 0.5) * 0.06,
+          flip: Math.random() * Math.PI * 2,
+          vFlip: 0.03 + Math.random() * 0.05,
+          palette: chipPalettes[Math.floor(Math.random() * chipPalettes.length)],
+          alpha: 0.55 + Math.random() * 0.35
+        });
+      }
+    }
+
+    // Dessin d'un jeton de casino détaillé avec effet de rotation 3D
+    function drawCasinoChip(chip) {
+      const scaleY = Math.max(0.22, Math.abs(Math.cos(chip.flip)));
+      ctx.save();
+      ctx.globalAlpha = chip.alpha;
+      ctx.translate(chip.x, chip.y);
+      ctx.rotate(chip.rot);
+      ctx.scale(1, scaleY);
+
+      // Ombre et tranche du jeton
+      ctx.fillStyle = chip.palette.edge;
+      ctx.beginPath();
+      ctx.arc(0, 3, chip.r, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Corps principal du jeton
+      ctx.fillStyle = chip.palette.main;
+      ctx.beginPath();
+      ctx.arc(0, 0, chip.r, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Encoches blanches sur le pourtour (6 encoches)
+      ctx.strokeStyle = chip.palette.stripe;
+      ctx.lineWidth = chip.r * 0.24;
+      for (let i = 0; i < 6; i++) {
+        const a = (i * Math.PI) / 3;
+        ctx.beginPath();
+        ctx.arc(0, 0, chip.r * 0.86, a - 0.16, a + 0.16);
+        ctx.stroke();
+      }
+
+      // Anneau intérieur pointillé
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+      ctx.lineWidth = 1.4;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.arc(0, 0, chip.r * 0.56, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Centre du jeton
+      ctx.fillStyle = chip.palette.edge;
+      ctx.beginPath();
+      ctx.arc(0, 0, chip.r * 0.34, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    // Génération d'une skyline architecturale crédible de Miami (Tours vitrées + Hôtels Art Déco)
+    function generateMiamiSkyline() {
+      skylineTowers = [];
+      const centerSafeZone = width * 0.14; // Espace dégagé autour du soleil couchant
+
+      // Groupe gauche (Downtown Miami / Brickell)
+      let lx = 0;
+      while (lx < width * 0.5 - centerSafeZone) {
+        const w = 42 + Math.random() * 48;
+        const distFactor = 1 - Math.abs((lx / (width * 0.5)) - 0.55);
+        const h = 70 + distFactor * 135 + Math.random() * 45;
+        const style = Math.random() > 0.42 ? 'glass' : 'artdeco';
+        const neonAccent = Math.random() > 0.5 ? '#00f0ff' : '#ff1e7a';
+        const windows = [];
+        const cols = Math.floor((w - 12) / 8);
+        const rows = Math.floor((h - 18) / 11);
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            if (Math.random() > 0.55) {
+              windows.push({
+                rx: 7 + c * 8,
+                ry: 12 + r * 11,
+                litColor: Math.random() > 0.25 ? 'rgba(255, 224, 130, 0.55)' : 'rgba(0, 240, 255, 0.45)'
+              });
+            }
+          }
+        }
+        skylineTowers.push({
+          x: lx,
+          w,
+          h,
+          style,
+          neonAccent,
+          hasSpire: style === 'glass' && Math.random() > 0.55,
+          windows
+        });
+        lx += w - 6;
+      }
+
+      // Groupe droit (Ocean Drive / South Beach)
+      let rx = width * 0.5 + centerSafeZone - 20;
+      while (rx < width + 20) {
+        const w = 44 + Math.random() * 50;
+        const distFactor = 1 - Math.abs(((rx - width * 0.5) / (width * 0.5)) - 0.45);
+        const h = 65 + distFactor * 130 + Math.random() * 45;
+        const style = Math.random() > 0.48 ? 'artdeco' : 'glass';
+        const neonAccent = Math.random() > 0.5 ? '#ff1e7a' : '#00f0ff';
+        const windows = [];
+        const cols = Math.floor((w - 12) / 8);
+        const rows = Math.floor((h - 18) / 11);
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            if (Math.random() > 0.55) {
+              windows.push({
+                rx: 7 + c * 8,
+                ry: 12 + r * 11,
+                litColor: Math.random() > 0.25 ? 'rgba(255, 224, 130, 0.55)' : 'rgba(255, 110, 180, 0.45)'
+              });
+            }
+          }
+        }
+        skylineTowers.push({
+          x: rx,
+          w,
+          h,
+          style,
+          neonAccent,
+          hasSpire: style === 'glass' && Math.random() > 0.55,
+          windows
+        });
+        rx += w - 6;
+      }
+    }
+
+    function initSpeedLines() {
+      speedLines = [];
+      for (let i = 0; i < 44; i++) {
+        speedLines.push({
+          angle: Math.random() * Math.PI * 2,
+          dist: 90 + Math.random() * 420,
+          len: 55 + Math.random() * 140,
+          speed: 24 + Math.random() * 28,
+          color: Math.random() > 0.5 ? '#00f0ff' : '#ff1e7a'
+        });
+      }
+    }
+
+    // Initialisation des flaques d'eau et imperfections défilantes sur l'asphalte
+    function initRoadEffects() {
+      roadPuddles = [];
+      for (let i = 0; i < 12; i++) {
+        roadPuddles.push({
+          laneOffset: (Math.random() - 0.5) * 1.45,
+          phase: (i / 12) * 100 + Math.random() * 6,
+          widthRatio: 0.12 + Math.random() * 0.16,
+          lengthRatio: 0.03 + Math.random() * 0.04,
+          tint: Math.random() > 0.45 ? 'sunset' : (Math.random() > 0.5 ? 'cyan' : 'pink')
+        });
+      }
+    }
+
+    resizeScene();
+    initSpeedLines();
+    initRoadEffects();
+
+    // Dessin de la skyline architecturale de Miami
+    function drawMiamiSkyline(horizonY) {
+      if (!Number.isFinite(horizonY) || horizonY <= 0) return;
+      skylineTowers.forEach((t) => {
+        const topY = horizonY - t.h;
+        if (!Number.isFinite(topY)) return;
+
+        // Corps principal du bâtiment avec dégradé sombre atmosphérique
+        const bGrad = ctx.createLinearGradient(t.x, topY, t.x + t.w, horizonY);
+        bGrad.addColorStop(0, '#130728');
+        bGrad.addColorStop(0.5, '#0b0318');
+        bGrad.addColorStop(1, '#05010c');
+
+        ctx.fillStyle = bGrad;
+        ctx.fillRect(t.x, topY, t.w, t.h);
+
+        // Contour subtil
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.06)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(t.x, topY, t.w, t.h);
+
+        if (t.style === 'artdeco') {
+          // Couronnement Art Déco en gradins typique d'Ocean Drive
+          const stepW = t.w * 0.64;
+          const stepX = t.x + (t.w - stepW) * 0.5;
+          ctx.fillStyle = '#0f0520';
+          ctx.fillRect(stepX, topY - 12, stepW, 12);
+        } else {
+          // Tour vitrée moderne avec reflets verticaux et flèche sobre
+          ctx.fillStyle = 'rgba(0, 240, 255, 0.05)';
+          ctx.fillRect(t.x + 4, topY + 4, t.w * 0.35, t.h - 4);
+
+          if (t.hasSpire) {
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            ctx.moveTo(t.x + t.w * 0.5, topY);
+            ctx.lineTo(t.x + t.w * 0.5, topY - 24);
+            ctx.stroke();
+          }
+        }
+
+        // Fenêtres illuminées
+        t.windows.forEach((win) => {
+          ctx.fillStyle = win.litColor;
+          ctx.fillRect(t.x + win.rx, topY + win.ry, 4, 6);
+        });
+      });
+    }
+
+    // Mise à jour et dessin de l'hélicoptère qui traverse la ville en hauteur
+    function updateAndDrawHelicopter(horizonY, time) {
+      chopper.x += chopper.speed * chopper.dir;
+
+      if (chopper.dir === 1 && chopper.x > width + 180) {
+        chopper.dir = -1;
+        chopper.y = height * (0.12 + Math.random() * 0.14);
+        chopper.speed = 1.25 + Math.random() * 0.55;
+      } else if (chopper.dir === -1 && chopper.x < -180) {
+        chopper.dir = 1;
+        chopper.y = height * (0.12 + Math.random() * 0.14);
+        chopper.speed = 1.25 + Math.random() * 0.55;
+      }
+
+      const hoverY = chopper.y + Math.sin(time * 3.2) * 3.5;
+
+      ctx.save();
+      ctx.translate(chopper.x, hoverY);
+      ctx.scale(chopper.dir * chopper.scale, chopper.scale);
+
+      // Faisceau projecteur de recherche mobile qui balaie la ville lentement
+      const beamLength = Math.max(150, (horizonY - hoverY) * 1.05);
+      const beamAngle = 0.25 + Math.sin(time * 0.85) * 0.55;
+      ctx.save();
+      ctx.translate(14, 10);
+      ctx.rotate(beamAngle);
+      const beamGrad = ctx.createLinearGradient(0, 0, 0, beamLength);
+      beamGrad.addColorStop(0, 'rgba(224, 242, 254, 0.34)');
+      beamGrad.addColorStop(0.55, 'rgba(0, 240, 255, 0.11)');
+      beamGrad.addColorStop(1, 'rgba(0, 240, 255, 0)');
+      ctx.fillStyle = beamGrad;
+      ctx.beginPath();
+      ctx.moveTo(-3, 0);
+      ctx.lineTo(3, 0);
+      ctx.lineTo(44, beamLength);
+      ctx.lineTo(-44, beamLength);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      // Légère inclinaison vers l'avant en vol
+      ctx.rotate(0.11);
+
+      // Patins d'atterrissage
+      ctx.strokeStyle = '#1e1b2e';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-12, 11);
+      ctx.lineTo(-14, 17);
+      ctx.moveTo(10, 11);
+      ctx.lineTo(12, 17);
+      ctx.moveTo(-22, 17);
+      ctx.lineTo(22, 17);
+      ctx.stroke();
+
+      // Poutre de queue et dérive
+      ctx.fillStyle = '#090314';
+      ctx.beginPath();
+      ctx.moveTo(-14, -2);
+      ctx.lineTo(-52, -5);
+      ctx.lineTo(-56, -14);
+      ctx.lineTo(-49, -14);
+      ctx.lineTo(-47, -2);
+      ctx.lineTo(-14, 4);
+      ctx.closePath();
+      ctx.fill();
+
+      // Rotor de queue animé
+      const tailBlade = Math.sin(time * 48) * 7;
+      ctx.strokeStyle = 'rgba(203, 213, 225, 0.65)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(-53, -6 - tailBlade);
+      ctx.lineTo(-53, -6 + tailBlade);
+      ctx.stroke();
+
+      // Fuselage principal
+      ctx.fillStyle = '#070210';
+      ctx.beginPath();
+      ctx.ellipse(0, 2, 22, 11, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Verrière du cockpit
+      ctx.fillStyle = 'rgba(0, 240, 255, 0.35)';
+      ctx.beginPath();
+      ctx.ellipse(11, 1, 9, 6.5, 0.15, -Math.PI * 0.45, Math.PI * 0.45);
+      ctx.fill();
+
+      // Mât et pales du rotor principal en rotation rapide
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(-2, -14, 4, 6);
+
+      const mainBladeW = Math.abs(Math.cos(time * 42)) * 56 + 10;
+      ctx.strokeStyle = 'rgba(226, 232, 240, 0.55)';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(-mainBladeW, -14);
+      ctx.lineTo(mainBladeW, -14);
+      ctx.stroke();
+
+      // Feux de position clignotants (rouge sur la queue, blanc/cyan sous le ventre)
+      const strobe = Math.sin(time * 9) > 0.3;
+      if (strobe) {
+        ctx.fillStyle = '#ff1e56';
+        ctx.shadowColor = '#ff1e56';
+        ctx.shadowBlur = 10;
+        ctx.beginPath();
+        ctx.arc(-53, -14, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.shadowColor = '#00f0ff';
+        ctx.beginPath();
+        ctx.arc(-2, 12, 2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+      }
+
+      ctx.restore();
+    }
+
+    // Dessin d'un palmier détaillé et bien visible avec apparition en fondu doux
+    function drawDetailedPalm(baseX, baseY, scale, leanDir, time, opacity = 1) {
+      if (opacity <= 0.01) return;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, Math.min(1, opacity));
+      ctx.translate(baseX, baseY);
+      ctx.scale(scale, scale);
+
+      const sway = Math.sin(time * 2.1 + baseX * 0.015) * 6;
+      const topX = leanDir * 48 + sway;
+      const topY = -215;
+
+      // Tronc courbé texturé avec liseré crépusculaire
+      ctx.beginPath();
+      ctx.moveTo(-7.5, 0);
+      ctx.quadraticCurveTo(leanDir * 18, -108, topX - 3, topY);
+      ctx.lineTo(topX + 3, topY);
+      ctx.quadraticCurveTo(leanDir * 27, -108, 7.5, 0);
+      ctx.closePath();
+      ctx.fillStyle = '#05010a';
+      ctx.fill();
+
+      // Reflet rose/cyan subtil sur le bord du tronc pour le détacher du fond
+      ctx.strokeStyle = leanDir > 0 ? 'rgba(255, 30, 122, 0.35)' : 'rgba(0, 240, 255, 0.35)';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+
+      // Anneaux du tronc
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.06)';
+      ctx.lineWidth = 1;
+      for (let r = 1; r < 11; r++) {
+        const t = r / 11;
+        const rx = (1 - t) * (1 - t) * 0 + 2 * (1 - t) * t * (leanDir * 22) + t * t * topX;
+        const ry = t * topY;
+        const rw = 7 * (1 - t * 0.55);
+        ctx.beginPath();
+        ctx.moveTo(rx - rw, ry);
+        ctx.lineTo(rx + rw, ry - 2);
+        ctx.stroke();
+      }
+
+      // Couronne de palmes détaillées (frondes + folioles)
+      const frondConfigs = [
+        { angle: -2.65, len: 86, droop: 24 },
+        { angle: -2.1,  len: 96, droop: 18 },
+        { angle: -1.45, len: 92, droop: 12 },
+        { angle: -0.75, len: 84, droop: 10 },
+        { angle: -0.1,  len: 90, droop: 14 },
+        { angle: 0.45,  len: 96, droop: 20 },
+        { angle: 1.05,  len: 88, droop: 26 },
+        { angle: 2.35,  len: 82, droop: 28 }
+      ];
+
+      frondConfigs.forEach((f, idx) => {
+        const windWave = Math.sin(time * 2.6 + idx * 0.9) * 0.07;
+        ctx.save();
+        ctx.translate(topX, topY);
+        ctx.rotate(f.angle + windWave);
+
+        // Tige principale de la palme
+        ctx.strokeStyle = '#040108';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.quadraticCurveTo(f.len * 0.5, -12, f.len, f.droop);
+        ctx.stroke();
+
+        // Folioles (feuilles individuelles le long de la palme)
+        ctx.fillStyle = '#040108';
+        const leaflets = 14;
+        for (let l = 2; l <= leaflets; l++) {
+          const lt = l / leaflets;
+          const lx = lt * f.len;
+          const ly = (1 - lt) * (1 - lt) * 0 + 2 * (1 - lt) * lt * (-12) + lt * lt * f.droop;
+          const leafLen = Math.sin(lt * Math.PI) * 24 + 6;
+
+          ctx.beginPath();
+          ctx.moveTo(lx, ly);
+          ctx.lineTo(lx + 4, ly + leafLen);
+          ctx.lineTo(lx + 8, ly + 2);
+          ctx.closePath();
+          ctx.fill();
+        }
+
+        ctx.restore();
+      });
+
+      ctx.restore();
+    }
+
+    // =========================================================
+    // VOITURE DE SPORT ANNÉES 80 HAUT RÉALISME (ANCRÉE AU SOL)
+    // =========================================================
+    function drawSportsCar(centerX, groundY, scale, time) {
+      ctx.save();
+
+      const swayX = Math.sin(time * 1.9) * (car.nitroActive ? 3.2 : 6.5);
+      const chassisBounce = Math.sin(time * 34) * (car.nitroActive ? 1.5 : 0.55);
+      const bodyRoll = Math.sin(time * 1.9) * 0.01;
+      const lampPass = Math.pow(Math.max(0, Math.sin(time * 3.8)), 4); // Reflet périodique des lampadaires
+
+      ctx.translate(centerX + swayX, groundY);
+      ctx.scale(scale, scale);
+
+      // 1. Reflet réaliste de la voiture et des feux sur l'asphalte humide (sous y = 0)
+      ctx.save();
+      const wetReflGrad = ctx.createLinearGradient(0, 0, 0, 74);
+      wetReflGrad.addColorStop(0, 'rgba(20, 10, 35, 0.55)');
+      wetReflGrad.addColorStop(0.55, 'rgba(12, 5, 22, 0.2)');
+      wetReflGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = wetReflGrad;
+      ctx.beginPath();
+      ctx.moveTo(-124, 0);
+      ctx.lineTo(124, 0);
+      ctx.lineTo(142, 70);
+      ctx.lineTo(-142, 70);
+      ctx.closePath();
+      ctx.fill();
+
+      // Reflet diffus des deux feux arrière rouges étirés sur la chaussée mouillée
+      [-86, 86].forEach((rx) => {
+        const tailRefl = ctx.createRadialGradient(rx, 16, 4, rx, 34, car.nitroActive ? 78 : 54);
+        tailRefl.addColorStop(0, car.nitroActive ? 'rgba(255, 20, 70, 0.72)' : 'rgba(255, 20, 70, 0.48)');
+        tailRefl.addColorStop(0.5, 'rgba(255, 10, 60, 0.16)');
+        tailRefl.addColorStop(1, 'rgba(255, 10, 60, 0)');
+        ctx.fillStyle = tailRefl;
+        ctx.beginPath();
+        ctx.ellipse(rx, 28, 42, car.nitroActive ? 54 : 36, 0, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      // Reflet néon cyan / nitro sous le châssis
+      const underGlow = ctx.createRadialGradient(0, 4, 14, 0, 8, 172);
+      underGlow.addColorStop(0, car.nitroActive ? 'rgba(0, 240, 255, 0.85)' : 'rgba(255, 30, 122, 0.42)');
+      underGlow.addColorStop(0.5, car.nitroActive ? 'rgba(255, 30, 122, 0.35)' : 'rgba(139, 92, 246, 0.14)');
+      underGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = underGlow;
+      ctx.beginPath();
+      ctx.ellipse(0, 4, 172, 24, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // 2. Occlusion ambiante (ombre portée dense et réaliste au contact du bitume)
+      const aoGrad = ctx.createRadialGradient(0, 0, 30, 0, 0, 146);
+      aoGrad.addColorStop(0, 'rgba(1, 0, 4, 0.98)');
+      aoGrad.addColorStop(0.75, 'rgba(2, 1, 6, 0.88)');
+      aoGrad.addColorStop(1, 'rgba(2, 1, 6, 0)');
+      ctx.fillStyle = aoGrad;
+      ctx.beginPath();
+      ctx.ellipse(0, 1, 146, 13, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 3. Pneus arrière ultra-larges avec sculpture, flancs et contact net au sol
+      [-126, 86].forEach((tireX) => {
+        // Passage de roue sombre
+        ctx.fillStyle = '#030206';
+        ctx.beginPath();
+        ctx.roundRect(tireX - 2, -36, 44, 34, [8, 8, 2, 2]);
+        ctx.fill();
+
+        // Pneu caoutchouc avec léger dégradé cylindrique
+        const tireGrad = ctx.createLinearGradient(tireX, -32, tireX + 40, -32);
+        tireGrad.addColorStop(0, '#07060b');
+        tireGrad.addColorStop(0.25, '#191724');
+        tireGrad.addColorStop(0.5, '#12101a');
+        tireGrad.addColorStop(0.8, '#1b1826');
+        tireGrad.addColorStop(1, '#06050a');
+        ctx.fillStyle = tireGrad;
+        ctx.beginPath();
+        ctx.roundRect(tireX, -31, 40, 31, [6, 6, 4, 4]);
+        ctx.fill();
+
+        // Rainures de bande de roulement
+        ctx.strokeStyle = 'rgba(0, 0, 0, 0.72)';
+        ctx.lineWidth = 1.8;
+        [9, 17, 25, 32].forEach((gx) => {
+          ctx.beginPath();
+          ctx.moveTo(tireX + gx, -29);
+          ctx.lineTo(tireX + gx, -1);
+          ctx.stroke();
+        });
+
+        // Contact d'écrasement noir profond sur l'asphalte
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(tireX - 4, -2, 48, 3.5);
+      });
+
+      // 4. Châssis et carrosserie sculptée haute fidélité
+      ctx.save();
+      ctx.translate(0, chassisBounce);
+      ctx.rotate(bodyRoll);
+
+      // Soubassement & Diffuseur aérodynamique carbone
+      const diffGrad = ctx.createLinearGradient(0, -18, 0, -3);
+      diffGrad.addColorStop(0, '#161124');
+      diffGrad.addColorStop(1, '#06040a');
+      ctx.fillStyle = diffGrad;
+      ctx.beginPath();
+      ctx.moveTo(-102, -16);
+      ctx.lineTo(102, -16);
+      ctx.lineTo(92, -3);
+      ctx.lineTo(-92, -3);
+      ctx.closePath();
+      ctx.fill();
+
+      // Ailettes du diffuseur avec arêtes subtiles
+      [-52, -26, 0, 26, 52].forEach((dx) => {
+        ctx.strokeStyle = '#2d2642';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(dx, -16);
+        ctx.lineTo(dx * 0.94, -3);
+        ctx.stroke();
+      });
+
+      // Quadruple échappement chromé + Flammes Nitro avec disques de Mach
+      const pipes = [-76, -60, 60, 76];
+      pipes.forEach((px) => {
+        // Bague chromée extérieure
+        const pipeGrad = ctx.createLinearGradient(px - 6, -13, px + 6, -3);
+        pipeGrad.addColorStop(0, '#f8fafc');
+        pipeGrad.addColorStop(0.5, '#64748b');
+        pipeGrad.addColorStop(1, '#1e293b');
+        ctx.fillStyle = pipeGrad;
+        ctx.beginPath();
+        ctx.arc(px, -8.5, 5.8, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Intérieur noir brûlé
+        ctx.fillStyle = '#040208';
+        ctx.beginPath();
+        ctx.arc(px, -8.5, 3.8, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Lueur chaude interne au ralenti
+        ctx.fillStyle = car.nitroActive ? '#00f0ff' : 'rgba(255, 80, 30, 0.35)';
+        ctx.beginPath();
+        ctx.arc(px, -8.5, 2.1, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (car.nitroActive) {
+          const flameLen = 68 + Math.random() * 78;
+          const jitter = (Math.random() - 0.5) * 6;
+
+          // Enveloppe externe rose/cyan
+          const outerFlame = ctx.createLinearGradient(px, -8.5, px, -8.5 + flameLen);
+          outerFlame.addColorStop(0, '#ffffff');
+          outerFlame.addColorStop(0.18, '#00f0ff');
+          outerFlame.addColorStop(0.58, '#ff1e7a');
+          outerFlame.addColorStop(1, 'rgba(255, 30, 122, 0)');
+
+          ctx.fillStyle = outerFlame;
+          ctx.beginPath();
+          ctx.moveTo(px - 6.2, -8.5);
+          ctx.lineTo(px + 6.2, -8.5);
+          ctx.lineTo(px + jitter, -8.5 + flameLen);
+          ctx.closePath();
+          ctx.fill();
+
+          // Cœur plasma blanc-bleu intense
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+          ctx.beginPath();
+          ctx.moveTo(px - 3, -8.5);
+          ctx.lineTo(px + 3, -8.5);
+          ctx.lineTo(px + jitter * 0.4, -8.5 + flameLen * 0.42);
+          ctx.closePath();
+          ctx.fill();
+        }
+      });
+
+      // Rétroviseurs aérodynamiques latéraux (gauche et droite)
+      [-1, 1].forEach((dir) => {
+        ctx.fillStyle = '#cbd5e1';
+        ctx.beginPath();
+        ctx.moveTo(dir * 96, -54);
+        ctx.lineTo(dir * 116, -61);
+        ctx.lineTo(dir * 124, -56);
+        ctx.lineTo(dir * 118, -50);
+        ctx.lineTo(dir * 98, -50);
+        ctx.closePath();
+        ctx.fill();
+
+        // Glace teintée du rétroviseur
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath();
+        ctx.ellipse(dir * 114, -55, 6, 3, dir * -0.15, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      // Carrosserie arrière large blanc nacré avec reflets d'environnement réalistes
+      const bodyGrad = ctx.createLinearGradient(0, -56, 0, -14);
+      bodyGrad.addColorStop(0, '#ffffff');
+      bodyGrad.addColorStop(0.22, '#f1f5f9');
+      bodyGrad.addColorStop(0.42, '#ffb8d2'); // Reflet du coucher de soleil rose
+      bodyGrad.addColorStop(0.52, '#64748b'); // Ligne d'horizon métallique
+      bodyGrad.addColorStop(0.78, '#334155'); // Reflet sombre de l'asphalte
+      bodyGrad.addColorStop(1, '#1e293b');
+
+      ctx.fillStyle = bodyGrad;
+      ctx.beginPath();
+      ctx.moveTo(-124, -15);
+      ctx.lineTo(-136, -34);
+      ctx.quadraticCurveTo(-134, -46, -114, -54);
+      ctx.lineTo(114, -54);
+      ctx.quadraticCurveTo(134, -46, 136, -34);
+      ctx.lineTo(124, -15);
+      ctx.closePath();
+      ctx.fill();
+
+      // Volume sculpté des hanches arrière (reflets spéculaires sur les ailes)
+      [-1, 1].forEach((dir) => {
+        const fenderGrad = ctx.createLinearGradient(dir * 102, -53, dir * 134, -22);
+        fenderGrad.addColorStop(0, 'rgba(255, 255, 255, 0.45)');
+        fenderGrad.addColorStop(0.5, dir < 0 ? 'rgba(0, 240, 255, 0.16)' : 'rgba(255, 30, 122, 0.16)');
+        fenderGrad.addColorStop(1, 'rgba(15, 23, 42, 0.35)');
+        ctx.fillStyle = fenderGrad;
+        ctx.beginPath();
+        ctx.moveTo(dir * 112, -53);
+        ctx.quadraticCurveTo(dir * 133, -45, dir * 134, -34);
+        ctx.lineTo(dir * 122, -16);
+        ctx.lineTo(dir * 104, -16);
+        ctx.lineTo(dir * 108, -45);
+        ctx.closePath();
+        ctx.fill();
+      });
+
+      // Prises d'air latérales à ailettes profondes (signature Testarossa)
+      for (let s = 0; s < 5; s++) {
+        const sy = -45 + s * 4.8;
+        ctx.strokeStyle = '#090d16';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(-132 + s * 1.4, sy);
+        ctx.lineTo(-114, sy);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(132 - s * 1.4, sy);
+        ctx.lineTo(114, sy);
+        ctx.stroke();
+
+        // Fin reflet clair sur le dessus de chaque ailette
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.42)';
+        ctx.lineWidth = 0.8;
+        ctx.beginPath();
+        ctx.moveTo(-131 + s * 1.4, sy - 1.2);
+        ctx.lineTo(-114, sy - 1.2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(131 - s * 1.4, sy - 1.2);
+        ctx.lineTo(114, sy - 1.2);
+        ctx.stroke();
+      }
+
+      // Arête lumineuse supérieure du coffre moteur
+      ctx.strokeStyle = `rgba(255, 255, 255, ${0.55 + lampPass * 0.4})`;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(-112, -53.5);
+      ctx.lineTo(112, -53.5);
+      ctx.stroke();
+
+      // Capot moteur incliné + Montants latéraux (Flying Buttresses)
+      const roofGrad = ctx.createLinearGradient(0, -83, 0, -53);
+      roofGrad.addColorStop(0, '#ffffff');
+      roofGrad.addColorStop(0.5, '#e2e8f0');
+      roofGrad.addColorStop(1, '#94a3b8');
+
+      ctx.fillStyle = roofGrad;
+      ctx.beginPath();
+      ctx.moveTo(-98, -53);
+      ctx.lineTo(-68, -81);
+      ctx.quadraticCurveTo(0, -85, 68, -81);
+      ctx.lineTo(98, -53);
+      ctx.closePath();
+      ctx.fill();
+
+      // Reflet de passage de lampadaire sur le toit
+      if (lampPass > 0.05) {
+        ctx.fillStyle = `rgba(255, 230, 245, ${lampPass * 0.45})`;
+        ctx.beginPath();
+        ctx.ellipse(0, -80, 56, 3.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Lunette arrière encastrée entre les montants avec reflets réalistes du ciel
+      const glassGrad = ctx.createLinearGradient(0, -79, 0, -54);
+      glassGrad.addColorStop(0, '#120526');
+      glassGrad.addColorStop(0.42, '#4a0d47');
+      glassGrad.addColorStop(0.68, '#ff4d8d');
+      glassGrad.addColorStop(1, '#090314');
+
+      ctx.fillStyle = glassGrad;
+      ctx.beginPath();
+      ctx.moveTo(-78, -54);
+      ctx.lineTo(-58, -77);
+      ctx.lineTo(58, -77);
+      ctx.lineTo(78, -54);
+      ctx.closePath();
+      ctx.fill();
+
+      // Reflet diagonal brillant sur la vitre arrière
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+      ctx.beginPath();
+      ctx.moveTo(-36, -77);
+      ctx.lineTo(-10, -77);
+      ctx.lineTo(-34, -54);
+      ctx.lineTo(-54, -54);
+      ctx.closePath();
+      ctx.fill();
+
+      // Persiennes de refroidissement du moteur V12 (avec ombrage)
+      for (let ly = -73; ly <= -57; ly += 4.2) {
+        const wFactor = 1 - ((-54 - ly) / 26) * 0.24;
+        const halfW = 73 * wFactor;
+        ctx.strokeStyle = '#070310';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(-halfW, ly);
+        ctx.lineTo(halfW, ly);
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+        ctx.lineWidth = 0.7;
+        ctx.beginPath();
+        ctx.moveTo(-halfW, ly - 1.3);
+        ctx.lineTo(halfW, ly - 1.3);
+        ctx.stroke();
+      }
+
+      // Aileron arrière sport avec ombre portée sur le capot
+      ctx.fillStyle = 'rgba(5, 2, 12, 0.45)';
+      ctx.fillRect(-102, -55, 204, 3);
+
+      // Pylônes de l'aileron
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillRect(-94, -63, 7, 11);
+      ctx.fillRect(87, -63, 7, 11);
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(-89, -63, 2, 11);
+      ctx.fillRect(92, -63, 2, 11);
+
+      // Lame principale de l'aileron
+      const wingGrad = ctx.createLinearGradient(0, -68, 0, -61);
+      wingGrad.addColorStop(0, '#ffffff');
+      wingGrad.addColorStop(0.55, '#e2e8f0');
+      wingGrad.addColorStop(1, '#64748b');
+      ctx.fillStyle = wingGrad;
+      ctx.beginPath();
+      ctx.moveTo(-118, -62);
+      ctx.lineTo(118, -62);
+      ctx.lineTo(112, -67.5);
+      ctx.lineTo(-112, -67.5);
+      ctx.closePath();
+      ctx.fill();
+
+      // Dérives latérales de l'aileron
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(-120, -67.5, 4, 8);
+      ctx.fillRect(116, -67.5, 4, 8);
+
+      // Bandeau arrière noir complet + Blocs optiques réalistes derrière persiennes
+      ctx.fillStyle = '#06030d';
+      ctx.beginPath();
+      ctx.roundRect(-119, -44, 238, 22, 3);
+      ctx.fill();
+
+      // Feux arrière multi-chambres (rouge profond + cœur incandescent + clignotant ambre externe)
+      ctx.save();
+      ctx.shadowColor = '#ff003c';
+      ctx.shadowBlur = car.nitroActive ? 36 : 22;
+
+      // Blocs rouges principaux
+      ctx.fillStyle = '#e11d48';
+      ctx.fillRect(-114, -41, 56, 15);
+      ctx.fillRect(58, -41, 56, 15);
+
+      // Extrémités ambre subtiles (feux de gabarit US années 80)
+      ctx.fillStyle = '#f59e0b';
+      ctx.fillRect(-114, -41, 9, 15);
+      ctx.fillRect(105, -41, 9, 15);
+
+      // Cœurs lumineux LED/halogène
+      ctx.fillStyle = '#ff4d6d';
+      ctx.fillRect(-102, -39, 41, 11);
+      ctx.fillRect(61, -39, 41, 11);
+
+      ctx.fillStyle = '#ffe4e6';
+      ctx.fillRect(-98, -36, 33, 5);
+      ctx.fillRect(65, -36, 33, 5);
+      ctx.restore();
+
+      // Grille horizontale noire emblématique devant les feux
+      ctx.fillStyle = '#06030d';
+      for (let gy = -40; gy <= -27; gy += 3.2) {
+        ctx.fillRect(-119, gy, 238, 1.4);
+      }
+
+      // Emblème métallique discret centré au-dessus de la plaque
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(-7, -48.5, 14, 2.2);
+
+      // Logement encastré de la plaque d'immatriculation + éclairage blanc discret
+      ctx.fillStyle = '#030108';
+      ctx.fillRect(-34, -42, 68, 19);
+
+      const plateGlow = ctx.createLinearGradient(0, -42, 0, -25);
+      plateGlow.addColorStop(0, 'rgba(255, 255, 255, 0.25)');
+      plateGlow.addColorStop(1, 'rgba(0, 240, 255, 0)');
+      ctx.fillStyle = plateGlow;
+      ctx.fillRect(-32, -41, 64, 16);
+
+      // Plaque d'immatriculation d'origine VICE 86
+      ctx.fillStyle = '#120624';
+      ctx.strokeStyle = '#00f0ff';
+      ctx.lineWidth = 1.4;
+      ctx.fillRect(-30, -39, 60, 14);
+      ctx.strokeRect(-30, -39, 60, 14);
+      ctx.fillStyle = '#00f0ff';
+      ctx.font = '800 8.5px Montserrat, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('VICE 86', 0, -29.2);
+
+      ctx.restore();
+      ctx.restore();
+
+      // 5. Traînées lumineuses rouges réalistes sur l'asphalte humide
+      const trailLen = car.nitroActive ? 195 : 75;
+      const leftTailX = centerX + swayX - 88 * scale;
+      const rightTailX = centerX + swayX + 88 * scale;
+      const tailY = groundY - 33 * scale;
+
+      [leftTailX, rightTailX].forEach((tx) => {
+        const trailGrad = ctx.createLinearGradient(tx, tailY, tx, tailY + trailLen * scale);
+        trailGrad.addColorStop(0, car.nitroActive ? 'rgba(255, 20, 76, 0.88)' : 'rgba(255, 20, 76, 0.42)');
+        trailGrad.addColorStop(0.55, 'rgba(255, 20, 76, 0.14)');
+        trailGrad.addColorStop(1, 'rgba(255, 20, 76, 0)');
+        ctx.fillStyle = trailGrad;
+        ctx.beginPath();
+        ctx.moveTo(tx - 17 * scale, tailY);
+        ctx.lineTo(tx + 17 * scale, tailY);
+        ctx.lineTo(tx + 32 * scale, tailY + trailLen * scale);
+        ctx.lineTo(tx - 32 * scale, tailY + trailLen * scale);
+        ctx.closePath();
+        ctx.fill();
+      });
+    }
+
+    // =========================================================
+    // 2. BOUCLE DE RENDU PRINCIPALE (MIAMI TWILIGHT + OCEAN DRIVE)
+    // =========================================================
+    function renderViceScene(now) {
+      const time = (now || 0) * 0.001;
+      const horizonY = height * 0.54;
+
+      ctx.clearRect(0, 0, width, height);
+      ctx.save();
+
+      // Tremblement de caméra pendant le Nitro
+      if (car.screenShake > 0) {
+        const sx = (Math.random() - 0.5) * car.screenShake * 2;
+        const sy = (Math.random() - 0.5) * car.screenShake * 2;
+        ctx.translate(sx, sy);
+      }
+
+      // 1. Ciel crépusculaire Vice City
+      const skyGrad = ctx.createLinearGradient(0, 0, 0, horizonY);
+      skyGrad.addColorStop(0, '#05010e');
+      skyGrad.addColorStop(0.38, '#170633');
+      skyGrad.addColorStop(0.72, '#5c0e52');
+      skyGrad.addColorStop(0.92, '#c81d66');
+      skyGrad.addColorStop(1, '#ff6b4a');
+      ctx.fillStyle = skyGrad;
+      ctx.fillRect(0, 0, width, horizonY + 2);
+
+      // Étoiles scintillantes
+      stars.forEach((s) => {
+        const twinkle = 0.35 + 0.65 * Math.abs(Math.sin(time * 1.8 + s.phase));
+        ctx.fillStyle = `rgba(255, 255, 255, ${twinkle * 0.75})`;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      // 2. Soleil couchant synthwave strié à l'horizon
+      const sunX = width * 0.5;
+      const sunR = Math.min(width, height) * 0.14;
+      const sunY = horizonY - sunR * 0.18;
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, width, horizonY);
+      ctx.clip();
+
+      const sunHalo = ctx.createRadialGradient(sunX, sunY, sunR * 0.3, sunX, sunY, sunR * 2.1);
+      sunHalo.addColorStop(0, 'rgba(255, 90, 120, 0.45)');
+      sunHalo.addColorStop(0.5, 'rgba(255, 30, 122, 0.16)');
+      sunHalo.addColorStop(1, 'rgba(255, 30, 122, 0)');
+      ctx.fillStyle = sunHalo;
+      ctx.beginPath();
+      ctx.arc(sunX, sunY, sunR * 2.1, 0, Math.PI * 2);
+      ctx.fill();
+
+      const sunGrad = ctx.createLinearGradient(sunX, sunY - sunR, sunX, sunY + sunR);
+      sunGrad.addColorStop(0, '#fff3a1');
+      sunGrad.addColorStop(0.42, '#ff8e3c');
+      sunGrad.addColorStop(0.8, '#ff1e7a');
+      sunGrad.addColorStop(1, '#a21caf');
+
+      ctx.fillStyle = sunGrad;
+      ctx.beginPath();
+      ctx.arc(sunX, sunY, sunR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Rayures horizontales rétro sur le bas du soleil
+      ctx.fillStyle = '#5c0e52';
+      for (let i = 0; i < 6; i++) {
+        const stripeY = sunY + sunR * 0.12 + i * (sunR * 0.14);
+        const stripeH = 1.6 + i * 1.4;
+        ctx.fillRect(sunX - sunR, stripeY, sunR * 2, stripeH);
+      }
+      ctx.restore();
+
+      // 3. Pluie de jetons de casino multicolores dans le ciel
+      fallingChips.forEach((chip) => {
+        chip.y += chip.vy;
+        chip.x += chip.vx;
+        chip.rot += chip.vRot;
+        chip.flip += chip.vFlip;
+
+        if (chip.y - chip.r > horizonY + 40) {
+          chip.y = -chip.r * 2;
+          chip.x = Math.random() * width;
+        }
+        if (chip.x < -30) chip.x = width + 30;
+        if (chip.x > width + 30) chip.x = -30;
+
+        drawCasinoChip(chip);
+      });
+
+      // 4. Hélicoptère en hauteur & Skyline de Miami
+      updateAndDrawHelicopter(horizonY, time);
+      drawMiamiSkyline(horizonY);
+
+      // Sol / Océan sombre de part et d'autre de la route
+      const groundGrad = ctx.createLinearGradient(0, horizonY, 0, height);
+      groundGrad.addColorStop(0, '#140626');
+      groundGrad.addColorStop(0.3, '#0a0317');
+      groundGrad.addColorStop(1, '#04010a');
+      ctx.fillStyle = groundGrad;
+      ctx.fillRect(0, horizonY, width, height - horizonY);
+
+      // Lueur horizontale sur la ligne d'horizon
+      ctx.strokeStyle = 'rgba(255, 30, 122, 0.55)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, horizonY);
+      ctx.lineTo(width, horizonY);
+      ctx.stroke();
+
+      // 5. Route côtière en perspective améliorée (Ocean Drive 4 voies & asphalte humide)
+      const vanishX = width * 0.5;
+      const roadTopHalfW = Math.max(24, width * 0.024);
+      const roadBottomHalfW = Math.min(width * 0.46, 540);
+      const roadH = height - horizonY;
+
+      // Trottoirs / accotements côtiers avec bordures en béton
+      const shoulderTopW = roadTopHalfW * 1.44;
+      const shoulderBottomW = roadBottomHalfW * 1.22;
+      const shoulderGrad = ctx.createLinearGradient(0, horizonY, 0, height);
+      shoulderGrad.addColorStop(0, '#0c041a');
+      shoulderGrad.addColorStop(0.45, '#160a2a');
+      shoulderGrad.addColorStop(1, '#0b0517');
+
+      ctx.fillStyle = shoulderGrad;
+      ctx.beginPath();
+      ctx.moveTo(vanishX - shoulderTopW, horizonY);
+      ctx.lineTo(vanishX + shoulderTopW, horizonY);
+      ctx.lineTo(vanishX + shoulderBottomW, height);
+      ctx.lineTo(vanishX - shoulderBottomW, height);
+      ctx.closePath();
+      ctx.fill();
+
+      // Corps principal de l'asphalte avec clip pour les reflets, flaques et textures
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(vanishX - roadTopHalfW, horizonY);
+      ctx.lineTo(vanishX + roadTopHalfW, horizonY);
+      ctx.lineTo(vanishX + roadBottomHalfW, height);
+      ctx.lineTo(vanishX - roadBottomHalfW, height);
+      ctx.closePath();
+      ctx.clip();
+
+      // Dégradé d'asphalte profond
+      const asphaltGrad = ctx.createLinearGradient(0, horizonY, 0, height);
+      asphaltGrad.addColorStop(0, '#1c0b33');
+      asphaltGrad.addColorStop(0.28, '#110820');
+      asphaltGrad.addColorStop(0.68, '#0a0514');
+      asphaltGrad.addColorStop(1, '#04020a');
+      ctx.fillStyle = asphaltGrad;
+      ctx.fillRect(0, horizonY, width, roadH);
+
+      // Traces d'usure sombres des pneus dans les 4 voies (réalisme autoroutier)
+      [-0.72, -0.26, 0.26, 0.72].forEach((laneCenter) => {
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.26)';
+        ctx.beginPath();
+        ctx.moveTo(vanishX + roadTopHalfW * (laneCenter - 0.12), horizonY);
+        ctx.lineTo(vanishX + roadTopHalfW * (laneCenter + 0.12), horizonY);
+        ctx.lineTo(vanishX + roadBottomHalfW * (laneCenter + 0.12), height);
+        ctx.lineTo(vanishX + roadBottomHalfW * (laneCenter - 0.12), height);
+        ctx.closePath();
+        ctx.fill();
+      });
+
+      // Reflet spéculaire du soleil couchant sur l'asphalte humide
+      const wetSunGrad = ctx.createLinearGradient(0, horizonY, 0, height);
+      wetSunGrad.addColorStop(0, 'rgba(255, 120, 110, 0.38)');
+      wetSunGrad.addColorStop(0.26, 'rgba(255, 30, 122, 0.18)');
+      wetSunGrad.addColorStop(0.65, 'rgba(139, 92, 246, 0.06)');
+      wetSunGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = wetSunGrad;
+      ctx.beginPath();
+      ctx.moveTo(vanishX - roadTopHalfW * 0.8, horizonY);
+      ctx.lineTo(vanishX + roadTopHalfW * 0.8, horizonY);
+      ctx.lineTo(vanishX + roadBottomHalfW * 0.46, height);
+      ctx.lineTo(vanishX - roadBottomHalfW * 0.46, height);
+      ctx.closePath();
+      ctx.fill();
+
+      // Reflets néon latéraux diffus sur la chaussée mouillée
+      const leftWetGlow = ctx.createLinearGradient(vanishX - roadBottomHalfW, 0, vanishX - roadBottomHalfW * 0.42, 0);
+      leftWetGlow.addColorStop(0, 'rgba(0, 240, 255, 0.25)');
+      leftWetGlow.addColorStop(1, 'rgba(0, 240, 255, 0)');
+      ctx.fillStyle = leftWetGlow;
+      ctx.fillRect(vanishX - roadBottomHalfW, horizonY, roadBottomHalfW * 0.58, roadH);
+
+      const rightWetGlow = ctx.createLinearGradient(vanishX + roadBottomHalfW, 0, vanishX + roadBottomHalfW * 0.42, 0);
+      rightWetGlow.addColorStop(0, 'rgba(255, 30, 122, 0.25)');
+      rightWetGlow.addColorStop(1, 'rgba(255, 30, 122, 0)');
+      ctx.fillStyle = rightWetGlow;
+      ctx.fillRect(vanishX + roadBottomHalfW * 0.42, horizonY, roadBottomHalfW * 0.58, roadH);
+
+      // Défilement de l'asphalte, des flaques d'eau et des halos de lampadaires
+      roadOffset = (roadOffset + roadSpeed) % 100;
+      const numSegments = 14;
+
+      // Flaques d'eau brillantes qui défilent en perspective et reflètent le ciel
+      roadPuddles.forEach((puddle) => {
+        const rawT = ((puddle.phase + roadOffset * 1.4) % 100) / 100;
+        const persp = Math.pow(rawT, 2.2);
+        if (persp > 0.015) {
+          const py = horizonY + persp * roadH;
+          const halfW = roadTopHalfW + (roadBottomHalfW - roadTopHalfW) * persp;
+          const px = vanishX + halfW * (puddle.laneOffset * 0.62);
+          const rx = halfW * puddle.widthRatio;
+          const ry = Math.max(2, persp * roadH * puddle.lengthRatio);
+          const pAlpha = Math.min(1, persp * 3.5) * 0.28;
+
+          const pGrad = ctx.createRadialGradient(px, py, rx * 0.1, px, py, rx);
+          if (puddle.tint === 'sunset') {
+            pGrad.addColorStop(0, `rgba(255, 165, 120, ${pAlpha})`);
+            pGrad.addColorStop(0.55, `rgba(255, 30, 122, ${pAlpha * 0.55})`);
+          } else if (puddle.tint === 'cyan') {
+            pGrad.addColorStop(0, `rgba(0, 240, 255, ${pAlpha * 0.95})`);
+            pGrad.addColorStop(0.6, `rgba(56, 189, 248, ${pAlpha * 0.4})`);
+          } else {
+            pGrad.addColorStop(0, `rgba(255, 90, 175, ${pAlpha})`);
+            pGrad.addColorStop(0.6, `rgba(192, 38, 211, ${pAlpha * 0.4})`);
+          }
+          pGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+
+          ctx.fillStyle = pGrad;
+          ctx.beginPath();
+          ctx.ellipse(px, py, rx, ry, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      });
+
+      // Bandes de grain d'asphalte qui balaient la route
+      for (let i = 0; i < numSegments; i++) {
+        const t1 = ((i * 100 + roadOffset) / (numSegments * 100));
+        const t2 = Math.min(1, t1 + (0.5 / numSegments));
+        const p1 = Math.pow(t1, 2.15);
+        const p2 = Math.pow(t2, 2.15);
+        const y1 = horizonY + p1 * roadH;
+        const y2 = horizonY + p2 * roadH;
+
+        ctx.fillStyle = `rgba(255, 255, 255, ${0.014 + p1 * 0.022})`;
+        ctx.fillRect(0, y1, width, Math.max(1, y2 - y1));
+      }
+
+      // Lignes continues de rive (blanches légèrement usées)
+      [-0.93, 0.93].forEach((laneRatio) => {
+        ctx.strokeStyle = 'rgba(226, 232, 240, 0.5)';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(vanishX + roadTopHalfW * laneRatio, horizonY);
+        ctx.lineTo(vanishX + roadBottomHalfW * laneRatio, height);
+        ctx.stroke();
+      });
+
+      // Double ligne centrale dorée continue (style boulevard américain Miami)
+      [-0.018, 0.018].forEach((offsetRatio) => {
+        ctx.fillStyle = 'rgba(255, 209, 102, 0.78)';
+        ctx.beginPath();
+        ctx.moveTo(vanishX + roadTopHalfW * offsetRatio - 0.6, horizonY);
+        ctx.lineTo(vanishX + roadTopHalfW * offsetRatio + 0.6, horizonY);
+        ctx.lineTo(vanishX + roadBottomHalfW * offsetRatio + 2.8, height);
+        ctx.lineTo(vanishX + roadBottomHalfW * offsetRatio - 2.8, height);
+        ctx.closePath();
+        ctx.fill();
+      });
+
+      // Marquages pointillés des 4 voies (gauche & droite) + plots réfléchissants (yeux de chat)
+      for (let i = 0; i < numSegments; i++) {
+        const t1 = ((i * 100 + roadOffset) / (numSegments * 100));
+        const t2 = Math.min(1, t1 + 0.036);
+
+        const p1 = Math.pow(t1, 2.15);
+        const p2 = Math.pow(t2, 2.15);
+
+        const y1 = horizonY + p1 * roadH;
+        const y2 = horizonY + p2 * roadH;
+
+        const halfW1 = roadTopHalfW + (roadBottomHalfW - roadTopHalfW) * p1;
+        const halfW2 = roadTopHalfW + (roadBottomHalfW - roadTopHalfW) * p2;
+
+        // Pointillés blancs sur les voies gauche (-0.48) et droite (+0.48)
+        const dashW1 = 0.9 + p1 * 3.4;
+        const dashW2 = 0.9 + p2 * 3.4;
+        ctx.fillStyle = `rgba(241, 245, 249, ${0.2 + p1 * 0.65})`;
+
+        [-0.48, 0.48].forEach((lanePos) => {
+          const lx1 = vanishX + halfW1 * lanePos;
+          const lx2 = vanishX + halfW2 * lanePos;
+          ctx.beginPath();
+          ctx.moveTo(lx1 - dashW1, y1);
+          ctx.lineTo(lx1 + dashW1, y1);
+          ctx.lineTo(lx2 + dashW2, y2);
+          ctx.lineTo(lx2 - dashW2, y2);
+          ctx.closePath();
+          ctx.fill();
+        });
+
+        // Plots lumineux réfléchissants au centre et sur les bords
+        if (p1 > 0.03) {
+          const studR = 1 + p1 * 2.8;
+          ctx.fillStyle = `rgba(255, 224, 130, ${0.4 + p1 * 0.6})`;
+          ctx.beginPath();
+          ctx.arc(vanishX, y1, studR, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = `rgba(0, 240, 255, ${0.35 + p1 * 0.65})`;
+          ctx.beginPath();
+          ctx.arc(vanishX - halfW1 * 0.95, y1, studR * 0.9, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = `rgba(255, 30, 122, ${0.35 + p1 * 0.65})`;
+          ctx.beginPath();
+          ctx.arc(vanishX + halfW1 * 0.95, y1, studR * 0.9, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      ctx.restore();
+
+      // Bordures de trottoir en relief + liserés lumineux côtiers
+      ctx.lineWidth = 6;
+      ctx.strokeStyle = '#1e1633';
+      ctx.beginPath();
+      ctx.moveTo(vanishX - roadTopHalfW, horizonY);
+      ctx.lineTo(vanishX - roadBottomHalfW, height);
+      ctx.moveTo(vanishX + roadTopHalfW, horizonY);
+      ctx.lineTo(vanishX + roadBottomHalfW, height);
+      ctx.stroke();
+
+      ctx.lineWidth = 2.6;
+      ctx.strokeStyle = '#00f0ff';
+      ctx.shadowColor = '#00f0ff';
+      ctx.shadowBlur = 12;
+      ctx.beginPath();
+      ctx.moveTo(vanishX - roadTopHalfW, horizonY);
+      ctx.lineTo(vanishX - roadBottomHalfW, height);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#ff1e7a';
+      ctx.shadowColor = '#ff1e7a';
+      ctx.beginPath();
+      ctx.moveTo(vanishX + roadTopHalfW, horizonY);
+      ctx.lineTo(vanishX + roadBottomHalfW, height);
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+
+      // 6. Grands palmiers défilants en perspective avec fondu progressif doux à l'horizon
+      palmScroll = (palmScroll + roadSpeed * 0.45) % 100;
+      const palmSlots = 6;
+      for (let i = 0; i < palmSlots; i++) {
+        const rawT = (i * 100 + palmScroll) / (palmSlots * 100);
+        const persp = Math.pow(rawT, 2.25);
+        if (persp > 0.008) {
+          // Fondu d'apparition progressif depuis l'horizon (0 -> 1) et sortie douce en bas
+          const fadeIn = Math.min(1, Math.pow(rawT / 0.36, 1.8));
+          const fadeOut = rawT > 0.92 ? Math.max(0, 1 - (rawT - 0.92) / 0.08) : 1;
+          const palmAlpha = fadeIn * fadeOut;
+
+          const py = horizonY + persp * (roadH + 40);
+          const roadHalfAtY = roadTopHalfW + (roadBottomHalfW - roadTopHalfW) * persp;
+          const sideMargin = 35 + persp * 115;
+          const pScale = 0.24 + persp * 1.18;
+
+          // Palmier gauche
+          drawDetailedPalm(vanishX - roadHalfAtY - sideMargin, py, pScale, 1, time, palmAlpha);
+          // Palmier droit
+          drawDetailedPalm(vanishX + roadHalfAtY + sideMargin, py, pScale, -1, time, palmAlpha);
+        }
+      }
+
+      // 7. Accélération Nitro prolongée (2.8 secondes)
+      if (car.nitroActive && car.launchProgress < 1) {
+        car.launchProgress = Math.min(1, car.launchProgress + 0.0062);
+        roadSpeed = 15 + car.launchProgress * 68;
+        car.screenShake = 3 + car.launchProgress * 5;
+      }
+
+      const easeLaunch = Math.pow(car.launchProgress, 2.6);
+      const startGroundY = height * 0.84;
+      const currentGroundY = startGroundY - easeLaunch * (startGroundY - horizonY - 4);
+      const baseResponsiveScale = Math.min(1.26, Math.max(0.75, width / 920));
+      const currentCarScale = baseResponsiveScale * (1 - easeLaunch * 0.9);
+
+      if (currentCarScale > 0.03) {
+        drawSportsCar(vanishX, currentGroundY, currentCarScale, time);
+
+        // Étincelles sur l'asphalte sous les pneus arrière pendant le turbo
+        if (car.nitroActive && car.launchProgress < 0.85) {
+          for (let sp = 0; sp < 4; sp++) {
+            roadSparks.push({
+              x: vanishX + (Math.random() > 0.5 ? -95 : 95) * currentCarScale + (Math.random() - 0.5) * 20,
+              y: currentGroundY - 2,
+              vx: (Math.random() - 0.5) * 4,
+              vy: 2 + Math.random() * 5,
+              life: 1
+            });
+          }
+        }
+      }
+
+      // Rendu des étincelles
+      for (let i = roadSparks.length - 1; i >= 0; i--) {
+        const sp = roadSparks[i];
+        sp.x += sp.vx;
+        sp.y += sp.vy;
+        sp.life -= 0.06;
+        if (sp.life <= 0) {
+          roadSparks.splice(i, 1);
+        } else {
+          ctx.fillStyle = `rgba(255, 220, 100, ${sp.life})`;
+          ctx.fillRect(sp.x, sp.y, 3, 3);
+        }
+      }
+
+      // 8. Lignes de vitesse périphériques pendant le Nitro
+      if (car.nitroActive) {
+        speedLines.forEach((sl) => {
+          sl.dist += sl.speed * (0.6 + car.launchProgress);
+          if (sl.dist > Math.max(width, height) * 0.78) {
+            sl.dist = 60 + Math.random() * 140;
+          }
+          const x1 = vanishX + Math.cos(sl.angle) * sl.dist;
+          const y1 = horizonY + Math.sin(sl.angle) * sl.dist;
+          const x2 = vanishX + Math.cos(sl.angle) * (sl.dist + sl.len);
+          const y2 = horizonY + Math.sin(sl.angle) * (sl.dist + sl.len);
+
+          ctx.strokeStyle = sl.color;
+          ctx.lineWidth = 2.2;
+          ctx.globalAlpha = 0.58;
+          ctx.beginPath();
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(x2, y2);
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+        });
+      }
+
+      ctx.restore();
+      requestAnimationFrame(renderViceScene);
+    }
+
+    // =========================================================
+    // 3. SÉQUENCE DE CHARGEMENT & TRANSITION TURBO (2.8s)
+    // =========================================================
+    let loadProgress = 0;
+    let loadTimer = null;
+    let introComplete = false;
+
+    function startIntroSequence() {
+      introComplete = false;
+      loadProgress = 0;
+      roadSpeed = 12;
+
+      car.nitroActive = false;
+      car.launchProgress = 0;
+      car.screenShake = 0;
+      roadSparks = [];
+
+      const introUi = document.getElementById('intro-ui');
+      const hubShell = document.getElementById('hub-shell');
+      const logoWrapper = document.getElementById('logo-wrapper');
+      const loaderBox = document.getElementById('gta-loader-container');
+      const ctaBox = document.getElementById('enter-cta-box');
+      const fill = document.getElementById('gta-progress-fill');
+
+      hubShell.classList.remove('active');
+      introUi.classList.remove('nitro-exit');
+      introUi.style.display = 'flex';
+
+      logoWrapper.classList.remove('logo-reveal');
+      logoWrapper.style.opacity = '0';
+
+      loaderBox.style.opacity = '1';
+      loaderBox.style.display = 'block';
+      ctaBox.classList.add('hidden');
+      ctaBox.classList.remove('flex');
+
+      fill.style.width = '0%';
+
+      setTimeout(() => {
+        logoWrapper.classList.add('logo-reveal');
+      }, 350);
+
+      if (loadTimer) clearInterval(loadTimer);
+      loadTimer = setInterval(() => {
+        loadProgress += Math.random() * 6.5 + 3.2;
+        if (loadProgress >= 100) {
+          loadProgress = 100;
+          clearInterval(loadTimer);
+          fill.style.width = '100%';
+
+          setTimeout(() => {
+            loaderBox.style.opacity = '0';
+            setTimeout(() => {
+              loaderBox.style.display = 'none';
+              ctaBox.classList.remove('hidden');
+              ctaBox.classList.add('flex');
+              introComplete = true;
+            }, 300);
+          }, 260);
+        } else {
+          fill.style.width = loadProgress + '%';
+        }
+      }, 95);
+    }
+
+    // Redirection automatique vers login.html (avec repli propre dans l'aperçu)
+    async function navigateToLogin() {
+      const targetFile = 'login.html';
+      const flash = document.getElementById('transition-flash');
+      const introUi = document.getElementById('intro-ui');
+      const hubShell = document.getElementById('hub-shell');
+
+      const showFallback = () => {
+        flash.style.opacity = '0';
+        introUi.style.display = 'none';
+        car.nitroActive = false;
+        car.screenShake = 0;
+        roadSpeed = 6;
+        hubShell.classList.add('active');
+      };
+
+      try {
+        // En local (fichier ouvert depuis l'ordinateur), on redirige directement
+        if (window.location.protocol === 'file:') {
+          window.location.href = targetFile;
+          return;
+        }
+
+        // Sur un serveur web / GitHub Pages, on vérifie que login.html existe avant de rediriger
+        if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
+          const response = await fetch(targetFile, { method: 'HEAD' });
+          if (response.ok) {
+            window.location.href = targetFile;
+            return;
+          }
+        }
+      } catch (err) {
+        // Repli silencieux vers l'écran de secours si l'aperçu bloque fetch ou si login.html n'existe pas encore
+      }
+
+      showFallback();
+    }
+
+    function enterViceCity() {
+      if (!introComplete) return;
+      introComplete = false;
+
+      car.nitroActive = true;
+      car.launchProgress = 0;
+      car.screenShake = 3.5;
+
+      const flash = document.getElementById('transition-flash');
+      const introUi = document.getElementById('intro-ui');
+
+      setTimeout(() => {
+        introUi.classList.add('nitro-exit');
+      }, 1700);
+
+      setTimeout(() => {
+        flash.style.opacity = '0.95';
+      }, 2350);
+
+      setTimeout(() => {
+        navigateToLogin();
+      }, 2850);
+    }
+
+    window.addEventListener('keydown', (e) => {
+      if ((e.key === 'Enter' || e.key === ' ') && introComplete) {
+        e.preventDefault();
+        enterViceCity();
+      }
+    });
+
+    window.onload = function () {
+      requestAnimationFrame(renderViceScene);
+      startIntroSequence();
+    };
+  </script>
+</body>
+</html>
