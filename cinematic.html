@@ -1,0 +1,3152 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VICE CROUSTY GAMBLING — Cinématique</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Montserrat:wght@500;600;700;800&family=Yellowtail&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --bg-dark: #04010a;
+      --neon-pink: #ff1e7a;
+      --neon-cyan: #00f0ff;
+      --gold: #fbbf24;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background-color: var(--bg-dark);
+      color: #f8fafc;
+      font-family: 'Montserrat', sans-serif;
+      overflow: hidden;
+    }
+
+    .font-gta {
+      font-family: 'Bebas Neue', sans-serif;
+    }
+
+    .font-vice {
+      font-family: 'Yellowtail', cursive;
+    }
+
+    #cine-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      z-index: 1;
+    }
+
+    /* Vignette cinéma + grain léger */
+    .cine-vignette {
+      position: fixed;
+      inset: 0;
+      background: radial-gradient(circle at 50% 48%, transparent 48%, rgba(2, 0, 8, 0.84) 100%);
+      z-index: 5;
+      pointer-events: none;
+    }
+
+    /* Barres cinémascope */
+    .letterbox {
+      position: fixed;
+      left: 0;
+      right: 0;
+      height: clamp(44px, 8.5vh, 76px);
+      background: #030107;
+      z-index: 20;
+    }
+
+    .letterbox-top {
+      top: 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .letterbox-bottom {
+      bottom: 0;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    /* Flash de transition entre plans / fin */
+    #scene-fade {
+      position: fixed;
+      inset: 0;
+      background: #030107;
+      opacity: 0;
+      z-index: 15;
+      pointer-events: none;
+      transition: opacity 0.35s ease;
+    }
+
+    #end-flash {
+      position: fixed;
+      inset: 0;
+      background: radial-gradient(circle, #ffffff 0%, #ff1e7a 55%, #04010a 100%);
+      opacity: 0;
+      z-index: 40;
+      pointer-events: none;
+      transition: opacity 0.55s ease;
+    }
+
+    /* Sous-titres cinéma */
+    #subtitle-box {
+      transition: opacity 0.45s ease, transform 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    /* Badge compteur +100 pièces (Plan 4) */
+    #coins-award {
+      transition: opacity 0.55s ease, transform 0.55s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    /* Bouton Accepter l'argent (Plan 4) */
+    @keyframes acceptPulse {
+      0%, 100% {
+        box-shadow: 0 0 22px rgba(251, 191, 36, 0.55), 0 0 42px rgba(255, 30, 122, 0.35);
+      }
+      50% {
+        box-shadow: 0 0 34px rgba(251, 191, 36, 0.9), 0 0 58px rgba(255, 30, 122, 0.65);
+      }
+    }
+
+    .btn-accept-money {
+      background: linear-gradient(90deg, #f59e0b 0%, #fbbf24 48%, #ff1e7a 100%);
+      animation: acceptPulse 2.2s infinite ease-in-out;
+      transition: transform 0.2s ease, filter 0.2s ease;
+    }
+
+    .btn-accept-money:hover {
+      transform: translateY(-2px) scale(1.04);
+      filter: brightness(1.08);
+    }
+
+    .btn-accept-money:active {
+      transform: scale(0.98);
+    }
+
+    /* Écran de secours si hub.html n'est pas encore présent */
+    #fallback-hub {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background: radial-gradient(circle at 50% 35%, rgba(255, 30, 122, 0.18) 0%, #05010d 72%);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.5s ease;
+    }
+
+    #fallback-hub.active {
+      opacity: 1;
+      pointer-events: auto;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Canvas cinématique plein écran -->
+  <canvas id="cine-canvas"></canvas>
+  <div class="cine-vignette"></div>
+  <div id="scene-fade"></div>
+  <div id="end-flash"></div>
+
+  <!-- Barre cinémascope supérieure -->
+  <header class="letterbox letterbox-top flex items-center justify-between px-4 sm:px-8">
+    <div class="flex items-center gap-2.5">
+      <span class="w-2 h-2 rounded-full bg-[#ff1e7a] animate-pulse shadow-[0_0_10px_#ff1e7a]"></span>
+      <span id="timestamp-hud" class="font-gta text-sm sm:text-base tracking-[0.24em] text-slate-200">
+        OCEAN DRIVE • 23H42
+      </span>
+    </div>
+
+    <button
+      type="button"
+      onclick="skipCinematic()"
+      class="px-4 py-1.5 rounded-full border border-white/20 bg-white/5 hover:bg-[#ff1e7a] hover:border-[#ff1e7a] text-[11px] font-bold uppercase tracking-[0.18em] text-slate-200 hover:text-white transition-all duration-200 cursor-pointer"
+    >
+      Passer ⏭
+    </button>
+  </header>
+
+  <!-- Overlay central : récompense +100 pièces (Plan 4) & sous-titres cinéma -->
+  <div class="fixed inset-0 z-10 pointer-events-none flex flex-col items-center justify-end pb-[calc(clamp(44px,8.5vh,76px)+22px)] px-4 sm:px-8">
+    <!-- Badge +100 Pièces animé + bouton Accepter l'argent -->
+    <div
+      id="coins-award"
+      class="opacity-0 translate-y-4 mb-4 flex flex-col items-center gap-3.5 pointer-events-none"
+    >
+      <div class="px-6 sm:px-8 py-3 sm:py-4 rounded-3xl bg-[#090314]/85 border border-[#fbbf24]/60 shadow-[0_0_40px_rgba(251,191,36,0.35)] backdrop-blur-md text-center">
+        <div class="text-[10px] sm:text-xs font-bold uppercase tracking-[0.26em] text-[#fbbf24]">
+          Avance de Don Crousty
+        </div>
+        <div class="flex items-center justify-center gap-2 mt-0.5">
+          <span id="coins-counter" class="font-gta text-4xl sm:text-5xl tracking-[0.1em] text-white drop-shadow-[0_0_14px_rgba(251,191,36,0.65)]">
+            +0
+          </span>
+          <span class="font-gta text-2xl sm:text-3xl tracking-[0.14em] text-[#fbbf24]">
+            PIÈCES
+          </span>
+        </div>
+      </div>
+
+      <button
+        id="accept-money-btn"
+        type="button"
+        onclick="acceptMoneyAndEnterHub()"
+        class="btn-accept-money opacity-0 translate-y-3 pointer-events-none px-8 sm:px-11 py-3 rounded-full border border-white/40 text-[#090212] font-gta text-2xl sm:text-3xl tracking-[0.2em] uppercase cursor-pointer transition-all duration-300"
+      >
+        💰 Accepter l'argent
+      </button>
+    </div>
+
+    <!-- Sous-titres cinéma -->
+    <div
+      id="subtitle-box"
+      class="max-w-2xl w-full text-center px-5 py-3 rounded-2xl bg-[#05010d]/72 border border-white/10 backdrop-blur-sm opacity-0 translate-y-2 shadow-[0_10px_30px_rgba(0,0,0,0.8)]"
+    >
+      <div id="subtitle-speaker" class="hidden text-[11px] font-extrabold uppercase tracking-[0.24em] text-[#fbbf24] mb-1">
+        DON CROUSTY
+      </div>
+      <p id="subtitle-text" class="text-sm sm:text-base md:text-lg font-medium text-slate-100 leading-snug">
+        ...
+      </p>
+    </div>
+  </div>
+
+  <!-- Barre cinémascope inférieure avec barre de progression rose néon unie -->
+  <footer class="letterbox letterbox-bottom flex items-center justify-center px-4 sm:px-10">
+    <div class="w-full max-w-2xl h-2 bg-white/10 rounded-full overflow-hidden border border-white/10">
+      <div
+        id="cine-progress"
+        class="h-full w-0 rounded-full bg-[#ff1e7a] shadow-[0_0_16px_#ff1e7a]"
+      ></div>
+    </div>
+  </footer>
+
+  <!-- Écran de secours si hub.html n'est pas encore présent dans le dossier -->
+  <div id="fallback-hub" class="flex items-center justify-center p-6">
+    <div class="w-full max-w-md rounded-3xl border border-white/15 bg-[#0b0418]/90 backdrop-blur-xl p-8 text-center shadow-[0_24px_70px_rgba(0,0,0,0.9)]">
+      <div class="inline-block px-4 py-1.5 rounded-full bg-[#ff1e7a]/15 border border-[#ff1e7a]/45 text-[#ff70a6] text-xs font-bold uppercase tracking-[0.2em] mb-4">
+        Cinématique terminée
+      </div>
+      <h2 class="font-gta text-4xl sm:text-5xl tracking-[0.12em] text-white mb-2">
+        DIRECTION <span class="text-[#00f0ff]">HUB.HTML</span>
+      </h2>
+      <p id="fallback-player" class="text-xs sm:text-sm font-semibold text-[#fbbf24] mb-4">
+        +100 Pièces ajoutées à ton compte
+      </p>
+      <p class="text-xs sm:text-sm text-slate-300 leading-relaxed mb-7">
+        Dès que <code class="text-[#00f0ff] font-semibold">hub.html</code> sera dans le même dossier, la redirection vers le Hub du jeu se fera automatiquement à la fin de l'histoire.
+      </p>
+      <div class="flex flex-wrap items-center justify-center gap-3">
+        <a
+          href="hub.html"
+          class="px-7 py-3 rounded-full bg-[#ff1e7a] hover:bg-[#ff3b8d] text-white font-gta text-xl tracking-[0.18em] uppercase transition-all shadow-[0_0_24px_rgba(255,30,122,0.5)]"
+        >
+          Ouvrir hub.html
+        </a>
+        <button
+          type="button"
+          onclick="replayCinematic()"
+          class="px-6 py-3 rounded-full border border-white/20 bg-white/5 hover:bg-white/10 text-xs font-semibold uppercase tracking-[0.18em] text-white cursor-pointer transition-all"
+        >
+          ↺ Rejouer
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================
+    // 1. INITIALISATION DU CANVAS, JOUEUR & RESSOURCES
+    // =========================================================
+    const canvas = document.getElementById('cine-canvas');
+    const ctx = canvas.getContext('2d');
+
+    const timestampHud = document.getElementById('timestamp-hud');
+    const progressEl = document.getElementById('cine-progress');
+    const subtitleBox = document.getElementById('subtitle-box');
+    const subtitleSpeaker = document.getElementById('subtitle-speaker');
+    const subtitleText = document.getElementById('subtitle-text');
+    const coinsAward = document.getElementById('coins-award');
+    const coinsCounter = document.getElementById('coins-counter');
+    const acceptMoneyBtn = document.getElementById('accept-money-btn');
+    const sceneFade = document.getElementById('scene-fade');
+    const endFlash = document.getElementById('end-flash');
+    const fallbackHub = document.getElementById('fallback-hub');
+    const fallbackPlayer = document.getElementById('fallback-player');
+
+    // Sécurisation HTML pour l'affichage mis en évidence du pseudo
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, (ch) => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;'
+      }[ch]));
+    }
+
+    // Lecture du pseudo du joueur depuis la session (login.html) ou l'URL
+    function getPlayerInfo() {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const urlName = (params.get('user') || params.get('pseudo') || '').trim();
+        const raw = localStorage.getItem('vcg_current_session') || sessionStorage.getItem('vcg_current_session');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && parsed.username) {
+            if (urlName) parsed.username = urlName;
+            return parsed;
+          }
+        }
+        if (urlName) return { username: urlName, balance: 100 };
+      } catch (e) {}
+      return { username: 'Nouveau', balance: 100 };
+    }
+
+    const player = getPlayerInfo();
+    const playerName = player.username || 'Nouveau';
+    const highlightedPseudo = `<span class="inline-block px-2 py-0.5 mx-0.5 rounded-lg bg-[#00f0ff]/15 border border-[#00f0ff]/50 text-[#00f0ff] font-extrabold tracking-wide shadow-[0_0_14px_rgba(0,240,255,0.4)]">${escapeHtml(playerName)}</span>`;
+    const targetCoins = Number(player.balance) > 0 ? Number(player.balance) : 100;
+    fallbackPlayer.textContent = `${playerName} • +${targetCoins} Pièces créditées`;
+
+    // Chargement de l'image officielle du Crousty (avec repli local crousty.png)
+    const croustyImg = new Image();
+    let croustyImgReady = false;
+    croustyImg.onload = () => { croustyImgReady = true; };
+    croustyImg.onerror = () => {
+      if (!croustyImg.datasetFallback) {
+        croustyImg.datasetFallback = true;
+        croustyImg.src = 'crousty.png';
+      }
+    };
+    croustyImg.src = 'https://i.postimg.cc/3w9WWJB9/4.png';
+
+    // Utilitaires mathématiques
+    const clamp01 = (v) => Math.max(0, Math.min(1, v));
+    const lerp = (a, b, t) => a + (b - a) * t;
+    const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
+    const easeInOutCubic = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+
+    let W = 0;
+    let H = 0;
+    let rainDrops = [];
+    let smokePuffs = [];
+    let tableCoins = [];
+    let goldSparks = [];
+    let skylineBuildings = [];
+    let distantSkyline = [];
+
+    function resizeCanvas() {
+      W = canvas.width = Math.max(window.innerWidth || 0, document.documentElement.clientWidth || 0, 320);
+      H = canvas.height = Math.max(window.innerHeight || 0, document.documentElement.clientHeight || 0, 320);
+
+      // Pluie battante en 2 couches de profondeur (Plan 1 & 2)
+      rainDrops = [];
+      const rainCount = Math.min(180, Math.max(95, Math.floor(W / 8)));
+      for (let i = 0; i < rainCount; i++) {
+        const near = i % 3 === 0;
+        rainDrops.push({
+          x: Math.random() * (W + 180) - 90,
+          y: Math.random() * H,
+          len: near ? 22 + Math.random() * 18 : 11 + Math.random() * 10,
+          vx: near ? -3.4 : -2.1,
+          vy: near ? 19 + Math.random() * 7 : 12 + Math.random() * 5,
+          alpha: near ? 0.36 : 0.19,
+          width: near ? 1.5 : 0.9
+        });
+      }
+
+      // Skyline nocturne de fond (Plan 1 & 2) : arrière-plan brumeux + premier plan détaillé
+      distantSkyline = [];
+      let dbx = -30;
+      while (dbx < W + 60) {
+        const bw = 38 + Math.random() * 64;
+        const bh = 120 + Math.random() * 210;
+        distantSkyline.push({
+          x: dbx,
+          w: bw,
+          h: bh,
+          hasSpire: Math.random() > 0.62,
+          spireH: 22 + Math.random() * 44
+        });
+        dbx += bw - 10;
+      }
+
+      skylineBuildings = [];
+      const rooftopLabels = ['VICE', 'PALACE', 'HOTEL', 'CLUB', 'OCEAN', ''];
+      let bx = -20;
+      let bIdx = 0;
+      while (bx < W + 40) {
+        const bw = 48 + Math.random() * 64;
+        const bh = 88 + Math.random() * 175;
+        const style = bIdx % 3 === 0 ? 'artdeco' : (bIdx % 3 === 1 ? 'tower' : 'modern');
+        const neonAccent = bIdx % 2 === 0 ? '#00f0ff' : '#ff1e7a';
+        const wins = [];
+        for (let wy = 16; wy < bh - 18; wy += 12) {
+          for (let wx = 7; wx < bw - 10; wx += 9) {
+            if (Math.random() > 0.52) {
+              const r = Math.random();
+              wins.push({
+                rx: wx,
+                ry: wy,
+                w: style === 'modern' ? 5.5 : 3.5,
+                h: 5.5,
+                c: r > 0.42
+                  ? 'rgba(255, 224, 130, 0.5)'
+                  : (r > 0.2 ? 'rgba(0, 240, 255, 0.42)' : 'rgba(255, 90, 165, 0.4)')
+              });
+            }
+          }
+        }
+        skylineBuildings.push({
+          x: bx,
+          w: bw,
+          h: bh,
+          style,
+          neonAccent,
+          hasAntenna: Math.random() > 0.55,
+          antennaH: 18 + Math.random() * 34,
+          blinkPhase: Math.random() * Math.PI * 2,
+          roofSign: bh > 155 && Math.random() > 0.55 ? rooftopLabels[bIdx % rooftopLabels.length] : '',
+          wins
+        });
+        bx += bw - 5;
+        bIdx++;
+      }
+
+      // Volutes de fumée tamisée (Plan 3)
+      smokePuffs = [];
+      for (let i = 0; i < 18; i++) {
+        smokePuffs.push({
+          x: W * 0.5 + (Math.random() - 0.5) * W * 0.5,
+          y: H * (0.28 + Math.random() * 0.55),
+          r: 28 + Math.random() * 52,
+          vx: (Math.random() - 0.5) * 0.35,
+          vy: -(0.22 + Math.random() * 0.4),
+          alpha: 0.04 + Math.random() * 0.06,
+          phase: Math.random() * Math.PI * 2
+        });
+      }
+
+      // Piles et pièces d'or regroupées en un tas compact sur la table vernie (Plan 4)
+      tableCoins = [
+        // Amas central compact de 5 piles serrées qui glissent ensemble
+        { type: 'stack', count: 12, startX: 0.500, startY: 0.34, endX: 0.500, endY: 0.61, r: 28, lag: 0.00 },
+        { type: 'stack', count: 9,  startX: 0.464, startY: 0.35, endX: 0.456, endY: 0.63, r: 26, lag: 0.02 },
+        { type: 'stack', count: 10, startX: 0.536, startY: 0.35, endX: 0.544, endY: 0.63, r: 26, lag: 0.02 },
+        { type: 'stack', count: 7,  startX: 0.482, startY: 0.32, endX: 0.476, endY: 0.58, r: 25, lag: 0.01 },
+        { type: 'stack', count: 7,  startX: 0.518, startY: 0.32, endX: 0.524, endY: 0.58, r: 25, lag: 0.01 },
+        // Quelques pièces serrées juste au pied du tas (avant de l'amas)
+        { type: 'single', startX: 0.488, startY: 0.38, endX: 0.482, endY: 0.675, r: 22, lag: 0.04 },
+        { type: 'single', startX: 0.516, startY: 0.38, endX: 0.522, endY: 0.678, r: 22, lag: 0.05 },
+        { type: 'single', startX: 0.448, startY: 0.37, endX: 0.436, endY: 0.662, r: 21, lag: 0.06 },
+        { type: 'single', startX: 0.552, startY: 0.37, endX: 0.562, endY: 0.665, r: 21, lag: 0.06 },
+        { type: 'single', startX: 0.500, startY: 0.39, endX: 0.502, endY: 0.695, r: 23, lag: 0.07 }
+      ];
+
+      // Étincelles dorées sur les pièces (Plan 4)
+      goldSparks = [];
+      for (let i = 0; i < 32; i++) {
+        goldSparks.push({
+          angle: Math.random() * Math.PI * 2,
+          dist: 20 + Math.random() * 145,
+          yOff: Math.random() * 90,
+          speed: 0.4 + Math.random() * 1.1,
+          r: 1.3 + Math.random() * 2.4,
+          phase: Math.random() * Math.PI * 2
+        });
+      }
+    }
+    window.addEventListener('resize', resizeCanvas);
+
+    // =========================================================
+    // 2. ÉLÉMENTS RÉUTILISABLES (PLUIE, PALMIERS, PIÈCES 3D)
+    // =========================================================
+    function updateAndDrawRain() {
+      ctx.save();
+      ctx.lineCap = 'round';
+      rainDrops.forEach((d) => {
+        d.x += d.vx;
+        d.y += d.vy;
+        if (d.y > H + 30) {
+          d.y = -30;
+          d.x = Math.random() * (W + 180) - 90;
+        }
+        ctx.strokeStyle = `rgba(210, 232, 255, ${d.alpha})`;
+        ctx.lineWidth = d.width;
+        ctx.beginPath();
+        ctx.moveTo(d.x, d.y);
+        ctx.lineTo(d.x + d.vx * 1.4, d.y + d.len);
+        ctx.stroke();
+      });
+      ctx.restore();
+    }
+
+    // Palmier détaillé : tronc annelé avec reflet néon humide, noix de coco & 9 palmes à folioles
+    function drawDetailedPalm(baseX, baseY, scale, leanDir, time, accentColor = 'rgba(0, 240, 255, 0.34)') {
+      ctx.save();
+      ctx.translate(baseX, baseY);
+      ctx.scale(scale, scale);
+
+      const sway = Math.sin(time * 2.2 + baseX * 0.012) * 8;
+      const ctrlX = leanDir * 24 + sway * 0.35;
+      const topX = leanDir * 56 + sway;
+      const topY = -245;
+
+      // Tronc courbé avec dégradé sombre
+      const trunkGrad = ctx.createLinearGradient(-12, 0, topX + 12, topY);
+      trunkGrad.addColorStop(0, '#090312');
+      trunkGrad.addColorStop(0.5, '#130720');
+      trunkGrad.addColorStop(1, '#05010a');
+      ctx.fillStyle = trunkGrad;
+      ctx.beginPath();
+      ctx.moveTo(-10.5, 0);
+      ctx.quadraticCurveTo(ctrlX - 6, -125, topX - 4, topY);
+      ctx.lineTo(topX + 4, topY);
+      ctx.quadraticCurveTo(ctrlX + 10, -125, 10.5, 0);
+      ctx.closePath();
+      ctx.fill();
+
+      // Reflet néon humide le long du tronc
+      ctx.strokeStyle = accentColor;
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+
+      // Anneaux d'écorce du palmier
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+      ctx.lineWidth = 1.1;
+      for (let r = 1; r < 14; r++) {
+        const t = r / 14;
+        const rx = 2 * (1 - t) * t * ctrlX + t * t * topX;
+        const ry = t * topY;
+        const rw = 10 * (1 - t * 0.56);
+        ctx.beginPath();
+        ctx.moveTo(rx - rw, ry);
+        ctx.lineTo(rx + rw, ry - 2);
+        ctx.stroke();
+      }
+
+      // Grappe de noix de coco sous la couronne
+      ctx.fillStyle = '#07020e';
+      [
+        { ox: -5, oy: 7, rad: 4.5 },
+        { ox: 5, oy: 8, rad: 4.8 },
+        { ox: 0, oy: 12, rad: 4.2 }
+      ].forEach((c) => {
+        ctx.beginPath();
+        ctx.arc(topX + c.ox, topY + c.oy, c.rad, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      // 9 palmes garnies de folioles ondulant dans le vent pluvieux
+      const fronds = [
+        { angle: -2.75, len: 92, droop: 30 },
+        { angle: -2.25, len: 108, droop: 22 },
+        { angle: -1.68, len: 104, droop: 14 },
+        { angle: -1.05, len: 98, droop: 12 },
+        { angle: -0.42, len: 102, droop: 16 },
+        { angle: 0.18, len: 110, droop: 24 },
+        { angle: 0.78, len: 98, droop: 30 },
+        { angle: 1.38, len: 86, droop: 34 },
+        { angle: 2.32, len: 88, droop: 32 }
+      ];
+
+      fronds.forEach((f, idx) => {
+        const windWave = Math.sin(time * 2.8 + idx * 0.75) * 0.08;
+        ctx.save();
+        ctx.translate(topX, topY);
+        ctx.rotate(f.angle + windWave);
+
+        // Nervure principale de la palme
+        ctx.strokeStyle = '#05010b';
+        ctx.lineWidth = 2.8;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.quadraticCurveTo(f.len * 0.5, -16, f.len, f.droop);
+        ctx.stroke();
+
+        // Fin reflet néon sur la nervure supérieure
+        ctx.strokeStyle = accentColor;
+        ctx.lineWidth = 0.7;
+        ctx.beginPath();
+        ctx.moveTo(4, -1);
+        ctx.quadraticCurveTo(f.len * 0.5, -17, f.len * 0.85, f.droop * 0.7);
+        ctx.stroke();
+
+        // Folioles effilées le long de la palme
+        ctx.fillStyle = '#040109';
+        const leaflets = 16;
+        for (let l = 2; l <= leaflets; l++) {
+          const lt = l / leaflets;
+          const lx = lt * f.len;
+          const ly = 2 * (1 - lt) * lt * (-16) + lt * lt * f.droop;
+          const leafLen = Math.sin(lt * Math.PI) * 26 + 7;
+          ctx.beginPath();
+          ctx.moveTo(lx, ly);
+          ctx.lineTo(lx + 3.5, ly + leafLen);
+          ctx.lineTo(lx + 7.5, ly + 2);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+      });
+
+      ctx.restore();
+    }
+
+    // Pièce d'or 3D gravée d'un "C" avec tranche métallique et reflet sur le bois verni (Plan 4)
+    function drawGoldCoin3D(cx, cy, r, time, seed = 0, drawReflection = false) {
+      const ry = r * 0.44;
+      const thick = Math.max(3.5, r * 0.2);
+
+      ctx.save();
+
+      // Reflet doux sur la table en acajou verni pour les pièces posées au sol
+      if (drawReflection) {
+        const reflGrad = ctx.createRadialGradient(cx, cy + thick + 5, 2, cx, cy + thick + 8, r * 1.15);
+        reflGrad.addColorStop(0, 'rgba(251, 191, 36, 0.22)');
+        reflGrad.addColorStop(1, 'rgba(251, 191, 36, 0)');
+        ctx.fillStyle = reflGrad;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy + thick + 6, r * 1.05, ry * 1.15, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Ombre portée de contact
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.52)';
+      ctx.beginPath();
+      ctx.ellipse(cx + 2, cy + thick + 2, r * 1.04, ry * 1.02, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Tranche métallique épaisse de la pièce
+      const edgeGrad = ctx.createLinearGradient(cx - r, cy, cx + r, cy);
+      edgeGrad.addColorStop(0, '#78350f');
+      edgeGrad.addColorStop(0.25, '#f59e0b');
+      edgeGrad.addColorStop(0.5, '#fef08a');
+      edgeGrad.addColorStop(0.75, '#b45309');
+      edgeGrad.addColorStop(1, '#451a03');
+      ctx.fillStyle = edgeGrad;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy + thick, r, ry, 0, 0, Math.PI);
+      ctx.lineTo(cx - r, cy);
+      ctx.ellipse(cx, cy, r, ry, 0, Math.PI, 0, true);
+      ctx.closePath();
+      ctx.fill();
+
+      // Face supérieure dorée brillante
+      const shimmer = 0.5 + 0.5 * Math.sin(time * 3.4 + seed);
+      const faceGrad = ctx.createLinearGradient(cx - r, cy - ry, cx + r, cy + ry);
+      faceGrad.addColorStop(0, '#fef08a');
+      faceGrad.addColorStop(0.35 + shimmer * 0.18, '#fbbf24');
+      faceGrad.addColorStop(0.72, '#d97706');
+      faceGrad.addColorStop(1, '#92400e');
+      ctx.fillStyle = faceGrad;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, r, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Bordure ciselée & gravure "C" au centre
+      ctx.strokeStyle = 'rgba(254, 249, 195, 0.78)';
+      ctx.lineWidth = Math.max(1, r * 0.06);
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, r * 0.78, ry * 0.78, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.scale(1, 0.48);
+      ctx.fillStyle = 'rgba(120, 53, 15, 0.65)';
+      ctx.font = `800 ${Math.round(r * 0.85)}px "Bebas Neue", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('C', 0, 1);
+      ctx.restore();
+
+      ctx.restore();
+    }
+
+    // =========================================================
+    // 3. PLAN 1 (0s - 6s) : ARRIVÉE EN TAXI SOUS LA PLUIE À 23H42
+    // =========================================================
+    function drawScene1Taxi(p, time) {
+      const horizonY = H * 0.58;
+      const curbY = H * 0.69;
+
+      // 1. Ciel nocturne d'orage & éclairs lointains
+      const lightning = (Math.sin(time * 7.3) > 0.96 && Math.sin(time * 19.1) > 0.65) ? 0.24 : 0;
+      const skyGrad = ctx.createLinearGradient(0, 0, 0, horizonY);
+      skyGrad.addColorStop(0, '#03010a');
+      skyGrad.addColorStop(0.45, '#110424');
+      skyGrad.addColorStop(0.82, '#2d0940');
+      skyGrad.addColorStop(1, '#4f0f4f');
+      ctx.fillStyle = skyGrad;
+      ctx.fillRect(0, 0, W, horizonY + 4);
+
+      if (lightning > 0) {
+        ctx.fillStyle = `rgba(210, 230, 255, ${lightning})`;
+        ctx.fillRect(0, 0, W, horizonY);
+      }
+
+      // Halo néon lointain au-dessus de Vice City
+      const cityGlow = ctx.createRadialGradient(W * 0.5, horizonY, 20, W * 0.5, horizonY, W * 0.62);
+      cityGlow.addColorStop(0, 'rgba(255, 30, 122, 0.34)');
+      cityGlow.addColorStop(0.55, 'rgba(0, 240, 255, 0.14)');
+      cityGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = cityGlow;
+      ctx.fillRect(0, 0, W, horizonY + 10);
+
+      // 2. Skyline de Miami en arrière-plan (2 couches de profondeur + néons, antennes & lampadaires)
+      // Couche lointaine brumeuse
+      distantSkyline.forEach((b) => {
+        const topY = horizonY - b.h;
+        ctx.fillStyle = 'rgba(18, 6, 36, 0.72)';
+        ctx.fillRect(b.x, topY, b.w, b.h + 4);
+        if (b.hasSpire) {
+          ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(b.x + b.w * 0.5, topY);
+          ctx.lineTo(b.x + b.w * 0.5, topY - b.spireH);
+          ctx.stroke();
+        }
+      });
+
+      // Couche principale détaillée (tours vitrées, hôtels Art Déco, enseignes néon & balises rouges)
+      skylineBuildings.forEach((b) => {
+        const topY = horizonY - b.h;
+        const bGrad = ctx.createLinearGradient(b.x, topY, b.x, horizonY);
+        bGrad.addColorStop(0, '#130628');
+        bGrad.addColorStop(0.55, '#0b031a');
+        bGrad.addColorStop(1, '#06010f');
+        ctx.fillStyle = bGrad;
+        ctx.fillRect(b.x, topY, b.w, b.h + 4);
+
+        // Couronnement Art Déco en gradins ou toit technique
+        if (b.style === 'artdeco') {
+          ctx.fillStyle = '#180833';
+          ctx.fillRect(b.x + b.w * 0.16, topY - 12, b.w * 0.68, 12);
+          ctx.fillRect(b.x + b.w * 0.32, topY - 21, b.w * 0.36, 9);
+          // Liseré néon vertical signature Miami
+          ctx.save();
+          ctx.fillStyle = b.neonAccent;
+          ctx.shadowColor = b.neonAccent;
+          ctx.shadowBlur = 10;
+          ctx.fillRect(b.x + b.w * 0.5 - 1.2, topY - 16, 2.4, b.h * 0.55);
+          ctx.restore();
+        } else {
+          // Liseré néon horizontal au sommet de la tour
+          ctx.save();
+          ctx.fillStyle = b.neonAccent;
+          ctx.shadowColor = b.neonAccent;
+          ctx.shadowBlur = 8;
+          ctx.fillRect(b.x + 2, topY + 2, b.w - 4, 2);
+          ctx.restore();
+        }
+
+        // Antenne avec feu rouge d'aviation clignotant
+        if (b.hasAntenna) {
+          const antX = b.x + b.w * 0.5;
+          const antTop = topY - (b.style === 'artdeco' ? 21 : 0) - b.antennaH;
+          ctx.strokeStyle = 'rgba(203, 213, 225, 0.35)';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(antX, topY - (b.style === 'artdeco' ? 21 : 0));
+          ctx.lineTo(antX, antTop);
+          ctx.stroke();
+
+          const blink = Math.sin(time * 3.6 + b.blinkPhase) > 0.25;
+          if (blink) {
+            ctx.save();
+            ctx.fillStyle = '#ff1e56';
+            ctx.shadowColor = '#ff1e56';
+            ctx.shadowBlur = 10;
+            ctx.beginPath();
+            ctx.arc(antX, antTop, 2.2, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+        }
+
+        // Enseigne néon lumineuse sur certains toits
+        if (b.roofSign) {
+          ctx.save();
+          ctx.fillStyle = b.neonAccent;
+          ctx.shadowColor = b.neonAccent;
+          ctx.shadowBlur = 12;
+          ctx.font = '700 10px "Bebas Neue", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(b.roofSign, b.x + b.w * 0.5, topY - 6);
+          ctx.restore();
+        }
+
+        // Fenêtres illuminées
+        b.wins.forEach((w) => {
+          ctx.fillStyle = w.c;
+          ctx.fillRect(b.x + w.rx, topY + w.ry, w.w, w.h);
+        });
+      });
+
+      // Brume urbaine néon douce au pied des immeubles
+      const mistGrad = ctx.createLinearGradient(0, horizonY - 38, 0, horizonY + 8);
+      mistGrad.addColorStop(0, 'rgba(255, 30, 122, 0)');
+      mistGrad.addColorStop(1, 'rgba(255, 30, 122, 0.18)');
+      ctx.fillStyle = mistGrad;
+      ctx.fillRect(0, horizonY - 38, W, 46);
+
+      // 3. Trottoir humide avec dallage, bordure et chaussée d'asphalte détrempé
+      const sidewalkGrad = ctx.createLinearGradient(0, horizonY, 0, curbY);
+      sidewalkGrad.addColorStop(0, '#140926');
+      sidewalkGrad.addColorStop(0.6, '#1b0f30');
+      sidewalkGrad.addColorStop(1, '#120a21');
+      ctx.fillStyle = sidewalkGrad;
+      ctx.fillRect(0, horizonY, W, curbY - horizonY);
+
+      // Reflets néon doux et joints de dalles sur le trottoir mouillé
+      const swGlow = ctx.createLinearGradient(0, horizonY, W, horizonY);
+      swGlow.addColorStop(0, 'rgba(0, 240, 255, 0.08)');
+      swGlow.addColorStop(0.5, 'rgba(255, 30, 122, 0.12)');
+      swGlow.addColorStop(1, 'rgba(255, 30, 122, 0.08)');
+      ctx.fillStyle = swGlow;
+      ctx.fillRect(0, horizonY, W, curbY - horizonY);
+
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
+      ctx.lineWidth = 1;
+      for (let sx = 0; sx < W; sx += 74) {
+        ctx.beginPath();
+        ctx.moveTo(sx, horizonY);
+        ctx.lineTo(sx - 28, curbY - 10);
+        ctx.stroke();
+      }
+
+      // Bordure de trottoir
+      ctx.fillStyle = '#24183d';
+      ctx.fillRect(0, curbY - 10, W, 10);
+      ctx.fillStyle = 'rgba(0, 240, 255, 0.34)';
+      ctx.fillRect(0, curbY - 10, W, 2);
+
+      // Lampadaires rétro Art Déco le long du trottoir avec halos lumineux dans la pluie
+      [0.24, 0.56, 0.78].forEach((lr, idx) => {
+        const lx = W * lr;
+        const lampBaseY = curbY - 14;
+        const lampTopY = horizonY - 46;
+        ctx.strokeStyle = '#1e1633';
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        ctx.moveTo(lx, lampBaseY);
+        ctx.lineTo(lx, lampTopY);
+        ctx.quadraticCurveTo(lx, lampTopY - 12, lx + 14, lampTopY - 10);
+        ctx.stroke();
+
+        const haloColor = idx === 1 ? 'rgba(0, 240, 255, 0.28)' : 'rgba(254, 240, 138, 0.32)';
+        const lampGlow = ctx.createRadialGradient(lx + 14, lampTopY - 8, 2, lx + 14, lampTopY - 8, 52);
+        lampGlow.addColorStop(0, haloColor);
+        lampGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = lampGlow;
+        ctx.beginPath();
+        ctx.arc(lx + 14, lampTopY - 8, 52, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = idx === 1 ? '#e0f2fe' : '#fef9c3';
+        ctx.beginPath();
+        ctx.arc(lx + 14, lampTopY - 8, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      // Palmiers détaillés plantés proprement sur le trottoir (au premier plan du trottoir, derrière le taxi)
+      const palmScale = Math.min(1.12, Math.max(0.6, W / 1080));
+      [
+        { x: W * 0.12, y: curbY - 14, s: palmScale, dir: 1, t: time, accent: 'rgba(0, 240, 255, 0.32)' },
+        { x: W * 0.87, y: curbY - 14, s: palmScale * 1.05, dir: -1, t: time + 1.5, accent: 'rgba(255, 30, 122, 0.34)' }
+      ].forEach((pm) => {
+        // Bac / ombre de base au pied du palmier sur le trottoir
+        ctx.fillStyle = 'rgba(4, 1, 10, 0.72)';
+        ctx.beginPath();
+        ctx.ellipse(pm.x, pm.y + 1, 24 * pm.s, 5.5 * pm.s, 0, 0, Math.PI * 2);
+        ctx.fill();
+        drawDetailedPalm(pm.x, pm.y, pm.s, pm.dir, pm.t, pm.accent);
+      });
+
+      // Route sombre mouillée
+      const roadGrad = ctx.createLinearGradient(0, curbY, 0, H);
+      roadGrad.addColorStop(0, '#0a0614');
+      roadGrad.addColorStop(0.45, '#07040e');
+      roadGrad.addColorStop(1, '#030106');
+      ctx.fillStyle = roadGrad;
+      ctx.fillRect(0, curbY, W, H - curbY);
+
+      // Reflets néon verticaux étirés sur l'asphalte détrempé
+      const reflections = [
+        { x: 0.16, w: 48, c: 'rgba(0, 240, 255, 0.18)' },
+        { x: 0.34, w: 62, c: 'rgba(255, 30, 122, 0.22)' },
+        { x: 0.66, w: 58, c: 'rgba(255, 30, 122, 0.20)' },
+        { x: 0.84, w: 52, c: 'rgba(0, 240, 255, 0.16)' }
+      ];
+      reflections.forEach((rf) => {
+        const rg = ctx.createLinearGradient(0, curbY, 0, H);
+        rg.addColorStop(0, rf.c);
+        rg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = rg;
+        ctx.fillRect(W * rf.x - rf.w * 0.5, curbY, rf.w, H - curbY);
+      });
+
+      // Marquages routiers jaunes mouillés
+      ctx.fillStyle = 'rgba(251, 191, 36, 0.28)';
+      for (let mx = 20; mx < W; mx += 110) {
+        ctx.fillRect(mx, curbY + (H - curbY) * 0.48, 56, 4);
+      }
+
+      // 4. Taxi jaune années 80 réaliste qui arrive de la gauche et freine au trottoir
+      const arriveP = easeOutCubic(clamp01(p / 0.68));
+      const isBraking = p > 0.38 && p < 0.78;
+      const brakePitch = isBraking ? Math.sin(clamp01((p - 0.38) / 0.4) * Math.PI) * 0.018 : 0;
+      const idleVib = Math.sin(time * 28) * 0.65;
+      const wheelRot = arriveP * 22;
+
+      const taxiScale = Math.min(1.22, Math.max(0.62, W / 960));
+      const taxiX = lerp(-240 * taxiScale, W * 0.52, arriveP);
+      const taxiY = curbY + 38 * taxiScale;
+
+      ctx.save();
+      ctx.translate(taxiX, taxiY);
+      ctx.scale(taxiScale, taxiScale);
+
+      // Faisceau volumétrique des phares avant perçant la pluie
+      const beamGrad = ctx.createLinearGradient(152, -34, 490, 25);
+      beamGrad.addColorStop(0, 'rgba(254, 249, 195, 0.62)');
+      beamGrad.addColorStop(0.45, 'rgba(253, 224, 71, 0.22)');
+      beamGrad.addColorStop(1, 'rgba(253, 224, 71, 0)');
+      ctx.fillStyle = beamGrad;
+      ctx.beginPath();
+      ctx.moveTo(154, -42);
+      ctx.lineTo(490, -82);
+      ctx.lineTo(490, 52);
+      ctx.lineTo(154, -22);
+      ctx.closePath();
+      ctx.fill();
+
+      // Reflet jaune & rouge du taxi sur l'asphalte mouillé
+      const taxiRefl = ctx.createLinearGradient(0, 4, 0, 56);
+      taxiRefl.addColorStop(0, 'rgba(245, 158, 11, 0.26)');
+      taxiRefl.addColorStop(1, 'rgba(245, 158, 11, 0)');
+      ctx.fillStyle = taxiRefl;
+      ctx.fillRect(-150, 4, 300, 48);
+
+      // Ombre portée dense sous le châssis
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.82)';
+      ctx.beginPath();
+      ctx.ellipse(0, 2, 162, 14, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Fumée d'échappement légère à l'arrière gauche
+      for (let ex = 0; ex < 4; ex++) {
+        const ep = (time * 1.6 + ex * 0.25) % 1;
+        ctx.fillStyle = `rgba(203, 213, 225, ${(1 - ep) * 0.22})`;
+        ctx.beginPath();
+        ctx.arc(-166 - ep * 48, -14 - ep * 18, 6 + ep * 14, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Châssis & carrosserie avec léger tangage au freinage
+      ctx.save();
+      ctx.translate(0, idleVib);
+      ctx.rotate(brakePitch);
+
+      // Enseigne lumineuse TAXI sur le toit
+      ctx.save();
+      ctx.shadowColor = '#fde047';
+      ctx.shadowBlur = 18;
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath();
+      ctx.roundRect(-24, -114, 48, 16, 4);
+      ctx.fill();
+      ctx.restore();
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 1.6;
+      ctx.strokeRect(-24, -114, 48, 16);
+      ctx.fillStyle = '#0f172a';
+      ctx.font = '800 10px Montserrat, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('TAXI', 0, -102);
+
+      // Habitacle vitré réaliste avec montants A/B/C (sans silhouette à l'intérieur)
+      const glassGrad = ctx.createLinearGradient(0, -98, 0, -58);
+      glassGrad.addColorStop(0, '#0f172a');
+      glassGrad.addColorStop(0.55, '#1e293b');
+      glassGrad.addColorStop(1, '#090d16');
+      ctx.fillStyle = glassGrad;
+      ctx.beginPath();
+      ctx.moveTo(-92, -59);
+      ctx.lineTo(-56, -96);
+      ctx.lineTo(58, -96);
+      ctx.lineTo(94, -59);
+      ctx.closePath();
+      ctx.fill();
+
+      // Reflet diagonal de pluie et de néon sur les vitres
+      ctx.fillStyle = 'rgba(0, 240, 255, 0.14)';
+      ctx.beginPath();
+      ctx.moveTo(-48, -94);
+      ctx.lineTo(-18, -94);
+      ctx.lineTo(-36, -60);
+      ctx.lineTo(-66, -60);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+      ctx.beginPath();
+      ctx.moveTo(16, -94);
+      ctx.lineTo(36, -94);
+      ctx.lineTo(54, -60);
+      ctx.lineTo(34, -60);
+      ctx.closePath();
+      ctx.fill();
+
+      // Montants de toit & contours vitres
+      ctx.strokeStyle = '#ca8a04';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(-92, -59);
+      ctx.lineTo(-56, -96);
+      ctx.lineTo(58, -96);
+      ctx.lineTo(94, -59);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(0, -95);
+      ctx.lineTo(-2, -59);
+      ctx.moveTo(-42, -95);
+      ctx.lineTo(-48, -59);
+      ctx.stroke();
+
+      // Carrosserie jaune taxi années 80 sculptée avec reflets humides
+      const taxiBody = ctx.createLinearGradient(0, -62, 0, -14);
+      taxiBody.addColorStop(0, '#fde047');
+      taxiBody.addColorStop(0.28, '#f59e0b');
+      taxiBody.addColorStop(0.68, '#d97706');
+      taxiBody.addColorStop(1, '#92400e');
+      ctx.fillStyle = taxiBody;
+      ctx.beginPath();
+      ctx.moveTo(-156, -20);
+      ctx.lineTo(-154, -54);
+      ctx.lineTo(-92, -59);
+      ctx.lineTo(94, -59);
+      ctx.lineTo(154, -50);
+      ctx.lineTo(158, -20);
+      ctx.closePath();
+      ctx.fill();
+
+      // Ligne de caisse lumineuse + poignées chromées
+      ctx.strokeStyle = 'rgba(254, 249, 195, 0.65)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(-152, -52);
+      ctx.lineTo(150, -49);
+      ctx.stroke();
+
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(-44, -50, 12, 3);
+      ctx.fillRect(14, -50, 12, 3);
+
+      // Damier noir & blanc emblématique sur le flanc + numéro VICE CAB #42
+      for (let c = 0; c < 18; c++) {
+        ctx.fillStyle = c % 2 === 0 ? '#0f172a' : '#f8fafc';
+        ctx.fillRect(-132 + c * 14, -39, 14, 6);
+        ctx.fillStyle = c % 2 === 0 ? '#f8fafc' : '#0f172a';
+        ctx.fillRect(-132 + c * 14, -33, 14, 6);
+      }
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+      ctx.font = '800 8px Montserrat, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('VICE CAB #42', 18, -42);
+
+      // Pare-chocs chromés avant & arrière
+      const chromeGrad = ctx.createLinearGradient(0, -24, 0, -14);
+      chromeGrad.addColorStop(0, '#f8fafc');
+      chromeGrad.addColorStop(0.5, '#94a3b8');
+      chromeGrad.addColorStop(1, '#334155');
+      ctx.fillStyle = chromeGrad;
+      ctx.beginPath();
+      ctx.roundRect(-165, -24, 18, 10, 3);
+      ctx.roundRect(148, -24, 18, 10, 3);
+      ctx.fill();
+
+      // Phare avant incandescent
+      ctx.save();
+      ctx.shadowColor = '#fef08a';
+      ctx.shadowBlur = 18;
+      ctx.fillStyle = '#fef9c3';
+      ctx.fillRect(150, -46, 8, 13);
+      ctx.restore();
+
+      // Feu stop arrière rouge (plus intense au freinage)
+      ctx.save();
+      ctx.shadowColor = '#ff003c';
+      ctx.shadowBlur = isBraking ? 28 : 14;
+      ctx.fillStyle = isBraking ? '#ff1e56' : '#dc2626';
+      ctx.fillRect(-158, -48, 8, 15);
+      ctx.restore();
+
+      ctx.restore(); // Fin tangage châssis
+
+      // Roues qui tournent au freinage avec enjoliveurs chromés
+      [-98, 98].forEach((wx) => {
+        ctx.fillStyle = '#040208';
+        ctx.beginPath();
+        ctx.arc(wx, -12, 27, Math.PI, 0);
+        ctx.fill();
+
+        ctx.save();
+        ctx.translate(wx, -10);
+        ctx.rotate(wheelRot);
+        ctx.fillStyle = '#09090b';
+        ctx.beginPath();
+        ctx.arc(0, 0, 23, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, 14, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = '#cbd5e1';
+        ctx.beginPath();
+        ctx.arc(0, 0, 11, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#475569';
+        ctx.lineWidth = 1.6;
+        for (let sp = 0; sp < 4; sp++) {
+          const a = (sp * Math.PI) / 2;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(a) * -9, Math.sin(a) * -9);
+          ctx.lineTo(Math.cos(a) * 9, Math.sin(a) * 9);
+          ctx.stroke();
+        }
+        ctx.restore();
+      });
+
+      ctx.restore();
+
+      // 5. Pluie battante au premier plan
+      updateAndDrawRain();
+    }
+
+    // =========================================================
+    // 4. PLAN 2 (6s - 12s) : MARCHE SOUS LA PLUIE & FAÇADE DU CROUSTY
+    // =========================================================
+    function drawScene2CroustyShop(p, time) {
+      // Balancement de marche POV puis stabilisation devant la porte qui s'ouvre
+      const walkP = easeOutCubic(clamp01(p / 0.72));
+      const zoom = lerp(0.84, 1.12, walkP);
+      const bobY = Math.sin(p * Math.PI * 10) * (1 - walkP) * 9;
+      const bobX = Math.cos(p * Math.PI * 5) * (1 - walkP) * 5;
+      const doorOpen = easeInOutCubic(clamp01((p - 0.72) / 0.25));
+
+      ctx.save();
+      ctx.translate(W * 0.5 + bobX, H * 0.54 + bobY);
+      ctx.scale(zoom, zoom);
+      ctx.translate(-W * 0.5, -H * 0.54);
+
+      const groundY = H * 0.78;
+
+      // 1. Ciel nocturne pluvieux + lueur néon derrière le quartier
+      const skyGrad = ctx.createLinearGradient(0, 0, 0, groundY);
+      skyGrad.addColorStop(0, '#04010c');
+      skyGrad.addColorStop(0.55, '#130526');
+      skyGrad.addColorStop(1, '#2b093b');
+      ctx.fillStyle = skyGrad;
+      ctx.fillRect(-100, -100, W + 200, groundY + 110);
+
+      // 2. Bâtiments nocturnes en arrière-plan derrière le Crousty
+      distantSkyline.forEach((b) => {
+        const topY = groundY - b.h * 1.1 - 75;
+        ctx.fillStyle = 'rgba(14, 5, 29, 0.72)';
+        ctx.fillRect(b.x, topY, b.w, groundY - topY + 6);
+      });
+
+      skylineBuildings.forEach((b) => {
+        const topY = groundY - b.h * 1.15 - 60;
+        ctx.fillStyle = '#080213';
+        ctx.fillRect(b.x, topY, b.w, groundY - topY + 6);
+        b.wins.forEach((w) => {
+          ctx.fillStyle = w.c;
+          ctx.fillRect(b.x + w.rx, topY + w.ry, w.w, w.h);
+        });
+      });
+
+      // Immeubles Art Déco mitoyens détaillés à gauche et à droite du Crousty
+      const shopW = Math.min(540, W * 0.72);
+      const shopH = Math.min(340, H * 0.54);
+      const shopX = W * 0.5 - shopW * 0.5;
+      const shopY = groundY - shopH;
+
+      // Helper : dessine un immeuble mitoyen complet avec fenêtres sur toute sa largeur
+      function drawSideBuilding(bx, bw, topY, styleCfg) {
+        const bh = groundY - topY;
+        const bGrad = ctx.createLinearGradient(bx, topY, bx + bw, groundY);
+        bGrad.addColorStop(0, styleCfg.c1);
+        bGrad.addColorStop(0.6, styleCfg.c2);
+        bGrad.addColorStop(1, styleCfg.c3);
+        ctx.fillStyle = bGrad;
+        ctx.fillRect(bx, topY, bw, bh);
+
+        // Séparation architecturale entre immeubles
+        ctx.strokeStyle = 'rgba(0, 0, 0, 0.55)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(bx, topY, bw, bh);
+
+        // Corniche supérieure + éléments de toit variés
+        ctx.fillStyle = styleCfg.cornice;
+        ctx.fillRect(bx - 2, topY - 12, bw + 4, 14);
+
+        if (styleCfg.roofType === 'ac') {
+          ctx.fillStyle = '#0c0419';
+          ctx.fillRect(bx + bw * 0.22, topY - 26, 32, 14);
+          ctx.fillRect(bx + bw * 0.58, topY - 21, 22, 9);
+        } else if (styleCfg.roofType === 'stepped') {
+          ctx.fillStyle = styleCfg.cornice;
+          ctx.fillRect(bx + bw * 0.16, topY - 26, bw * 0.68, 14);
+          ctx.fillRect(bx + bw * 0.34, topY - 38, bw * 0.32, 12);
+        } else if (styleCfg.roofType === 'antenna') {
+          ctx.strokeStyle = 'rgba(203, 213, 225, 0.4)';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(bx + bw * 0.5, topY - 12);
+          ctx.lineTo(bx + bw * 0.5, topY - 52);
+          ctx.stroke();
+          if (Math.sin(time * 3.8 + bx) > 0.2) {
+            ctx.save();
+            ctx.fillStyle = '#ff1e56';
+            ctx.shadowColor = '#ff1e56';
+            ctx.shadowBlur = 10;
+            ctx.beginPath();
+            ctx.arc(bx + bw * 0.5, topY - 52, 2.4, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+        }
+
+        // Liseré néon de corniche
+        ctx.save();
+        ctx.strokeStyle = styleCfg.neon;
+        ctx.shadowColor = styleCfg.neon;
+        ctx.shadowBlur = 10;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(bx + 2, topY + 6);
+        ctx.lineTo(bx + bw - 2, topY + 6);
+        ctx.stroke();
+        ctx.restore();
+
+        // Grille complète de fenêtres remplissant toute la largeur de l'immeuble
+        const padX = styleCfg.sideSignPadLeft || 18;
+        const padRight = styleCfg.sideSignPadRight || 18;
+        const availW = Math.max(40, bw - padX - padRight);
+        const cols = Math.max(2, Math.floor(availW / 38));
+        const colStep = availW / cols;
+        const winW = Math.min(24, colStep * 0.62);
+        const winH = styleCfg.winStyle === 'tall' ? 34 : 28;
+        const rowStep = styleCfg.winStyle === 'tall' ? 54 : 48;
+
+        for (let wy = topY + 28; wy < groundY - 92; wy += rowStep) {
+          for (let c = 0; c < cols; c++) {
+            const wx = bx + padX + c * colStep + (colStep - winW) * 0.5;
+            const hash = Math.abs(Math.floor(wx * 0.13 + wy * 0.19 + c * 7));
+            const isLit = (hash % 4 !== 0);
+
+            ctx.fillStyle = isLit
+              ? (hash % 3 === 0 ? styleCfg.winLitAlt : styleCfg.winLit)
+              : 'rgba(12, 16, 32, 0.78)';
+
+            if (styleCfg.winStyle === 'arched') {
+              ctx.beginPath();
+              ctx.roundRect(wx, wy, winW, winH, [winW * 0.45, winW * 0.45, 2, 2]);
+              ctx.fill();
+              ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
+              ctx.lineWidth = 1.1;
+              ctx.stroke();
+            } else {
+              ctx.fillRect(wx, wy, winW, winH);
+              if (isLit) {
+                ctx.fillStyle = 'rgba(25, 10, 40, 0.36)';
+                ctx.fillRect(wx, wy, winW, 8);
+              }
+              ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+              ctx.lineWidth = 1.1;
+              ctx.strokeRect(wx, wy, winW, winH);
+            }
+
+            // Balcons en fer forgé sur les bâtiments de type hôtel
+            if (styleCfg.balconies) {
+              ctx.strokeStyle = '#090314';
+              ctx.lineWidth = 1.6;
+              ctx.strokeRect(wx - 3, wy + winH - 6, winW + 6, 10);
+              for (let rx = wx; rx <= wx + winW; rx += 6) {
+                ctx.beginPath();
+                ctx.moveTo(rx, wy + winH - 6);
+                ctx.lineTo(rx, wy + winH + 4);
+                ctx.stroke();
+              }
+            }
+          }
+
+          // Escalier de secours métallique sur les bâtiments de type lounge
+          if (styleCfg.fireEscape) {
+            ctx.strokeStyle = 'rgba(10, 14, 28, 0.88)';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(bx + padX + 4, wy + winH + 4);
+            ctx.lineTo(bx + bw - padRight - 4, wy + winH + 4);
+            ctx.moveTo(bx + padX + 18, wy + winH + 4);
+            ctx.lineTo(bx + bw - padRight - 18, wy + winH + rowStep + 4);
+            ctx.stroke();
+          }
+        }
+
+        // Rez-de-chaussée complet (vitrine + auvent coloré)
+        ctx.fillStyle = styleCfg.groundBg;
+        ctx.fillRect(bx + 2, groundY - 76, bw - 4, 76);
+        ctx.fillStyle = styleCfg.storeGlow;
+        ctx.fillRect(bx + 14, groundY - 60, bw - 28, 46);
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+        ctx.lineWidth = 1.2;
+        ctx.strokeRect(bx + 14, groundY - 60, bw - 28, 46);
+        ctx.fillStyle = styleCfg.awning;
+        ctx.fillRect(bx + 10, groundY - 74, bw - 20, 12);
+
+        // Enseigne verticale néon optionnelle
+        if (styleCfg.verticalSign) {
+          const letters = styleCfg.verticalSign.split('');
+          const signH = letters.length * 19 + 14;
+          const signX = styleCfg.signSide === 'right' ? bx + bw - 30 : bx + 8;
+          const signY = topY + 28;
+          ctx.save();
+          ctx.fillStyle = '#090214';
+          ctx.strokeStyle = styleCfg.neon;
+          ctx.shadowColor = styleCfg.neon;
+          ctx.shadowBlur = 12;
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.roundRect(signX, signY, 24, signH, 6);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#f8fafc';
+          ctx.font = '700 14px "Bebas Neue", sans-serif';
+          ctx.textAlign = 'center';
+          letters.forEach((ch, ci) => {
+            ctx.fillText(ch, signX + 12, signY + 20 + ci * 18.5);
+          });
+          ctx.restore();
+        }
+      }
+
+      // Série d'immeubles différents à GAUCHE du Crousty (remplissage complet jusqu'au bord gauche)
+      const leftTemplates = [
+        {
+          w: 185, hOffset: 94, c1: '#120726', c2: '#1b0b36', c3: '#0c041a', cornice: '#251047',
+          neon: '#00f0ff', roofType: 'ac', winStyle: 'rect', balconies: true, fireEscape: false,
+          winLit: 'rgba(254, 240, 138, 0.38)', winLitAlt: 'rgba(0, 240, 255, 0.30)',
+          groundBg: '#0f0520', storeGlow: 'rgba(0, 240, 255, 0.18)', awning: '#0e7490',
+          verticalSign: 'HOTEL', signSide: 'right', sideSignPadLeft: 14, sideSignPadRight: 38
+        },
+        {
+          w: 170, hOffset: 132, c1: '#240b24', c2: '#19061b', c3: '#0d0311', cornice: '#381036',
+          neon: '#fbbf24', roofType: 'stepped', winStyle: 'arched', balconies: false, fireEscape: false,
+          winLit: 'rgba(251, 191, 36, 0.36)', winLitAlt: 'rgba(255, 110, 180, 0.32)',
+          groundBg: '#160618', storeGlow: 'rgba(251, 191, 36, 0.2)', awning: '#92400e',
+          verticalSign: 'CINEMA', signSide: 'left', sideSignPadLeft: 36, sideSignPadRight: 14
+        },
+        {
+          w: 165, hOffset: 68, c1: '#0c152b', c2: '#090e20', c3: '#050712', cornice: '#162242',
+          neon: '#ff1e7a', roofType: 'antenna', winStyle: 'tall', balconies: false, fireEscape: true,
+          winLit: 'rgba(224, 242, 254, 0.32)', winLitAlt: 'rgba(254, 240, 138, 0.30)',
+          groundBg: '#080c1b', storeGlow: 'rgba(255, 30, 122, 0.16)', awning: '#831843',
+          verticalSign: '', signSide: 'left', sideSignPadLeft: 14, sideSignPadRight: 14
+        }
+      ];
+
+      let curLeftX = shopX;
+      let leftIdx = 0;
+      while (curLeftX > -120) {
+        const tpl = leftTemplates[leftIdx % leftTemplates.length];
+        curLeftX -= tpl.w;
+        drawSideBuilding(curLeftX, tpl.w, shopY - tpl.hOffset, tpl);
+        leftIdx++;
+      }
+
+      // Série d'immeubles différents à DROITE du Crousty (remplissage complet jusqu'au bord droit)
+      const rightTemplates = [
+        {
+          w: 185, hOffset: 78, c1: '#1e0930', c2: '#140624', c3: '#090212', cornice: '#2d0f47',
+          neon: '#ff1e7a', roofType: 'antenna', winStyle: 'rect', balconies: false, fireEscape: true,
+          winLit: 'rgba(255, 110, 180, 0.34)', winLitAlt: 'rgba(254, 240, 138, 0.28)',
+          groundBg: '#12051d', storeGlow: 'rgba(255, 30, 122, 0.2)', awning: '#831843',
+          verticalSign: 'LOUNGE', signSide: 'left', sideSignPadLeft: 38, sideSignPadRight: 14
+        },
+        {
+          w: 175, hOffset: 124, c1: '#0b1929', c2: '#07101f', c3: '#040812', cornice: '#132a42',
+          neon: '#00f0ff', roofType: 'stepped', winStyle: 'tall', balconies: true, fireEscape: false,
+          winLit: 'rgba(0, 240, 255, 0.32)', winLitAlt: 'rgba(254, 240, 138, 0.34)',
+          groundBg: '#071120', storeGlow: 'rgba(0, 240, 255, 0.18)', awning: '#155e75',
+          verticalSign: 'CLUB', signSide: 'right', sideSignPadLeft: 14, sideSignPadRight: 36
+        },
+        {
+          w: 165, hOffset: 92, c1: '#231026', c2: '#17091b', c3: '#0b0410', cornice: '#331538',
+          neon: '#fbbf24', roofType: 'ac', winStyle: 'arched', balconies: false, fireEscape: false,
+          winLit: 'rgba(254, 240, 138, 0.36)', winLitAlt: 'rgba(255, 90, 165, 0.28)',
+          groundBg: '#130717', storeGlow: 'rgba(251, 191, 36, 0.16)', awning: '#78350f',
+          verticalSign: '', signSide: 'right', sideSignPadLeft: 14, sideSignPadRight: 14
+        }
+      ];
+
+      let curRightX = shopX + shopW;
+      let rightIdx = 0;
+      while (curRightX < W + 120) {
+        const tpl = rightTemplates[rightIdx % rightTemplates.length];
+        drawSideBuilding(curRightX, tpl.w, shopY - tpl.hOffset, tpl);
+        curRightX += tpl.w;
+        rightIdx++;
+      }
+
+      // Deux lampadaires de rue encadrant la façade du Crousty
+      [shopX - 24, shopX + shopW + 24].forEach((lx) => {
+        ctx.strokeStyle = '#160b29';
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.moveTo(lx, groundY);
+        ctx.lineTo(lx, shopY + 24);
+        ctx.stroke();
+
+        const lHalo = ctx.createRadialGradient(lx, shopY + 22, 3, lx, shopY + 22, 56);
+        lHalo.addColorStop(0, 'rgba(254, 240, 138, 0.42)');
+        lHalo.addColorStop(1, 'rgba(254, 240, 138, 0)');
+        ctx.fillStyle = lHalo;
+        ctx.beginPath();
+        ctx.arc(lx, shopY + 22, 56, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#fef9c3';
+        ctx.beginPath();
+        ctx.arc(lx, shopY + 22, 4.2, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      // Palmiers encadrant la rue de part et d'autre du Crousty
+      const pScale = Math.min(1.05, Math.max(0.58, W / 1100));
+      drawDetailedPalm(shopX - 52, groundY, pScale, -1, time, 'rgba(0, 240, 255, 0.32)');
+      drawDetailedPalm(shopX + shopW + 52, groundY, pScale, 1, time + 1.1, 'rgba(255, 30, 122, 0.34)');
+
+      // 3. Trottoir détrempé au premier plan + halo doré s'échappant de la vitrine
+      const swGrad = ctx.createLinearGradient(0, groundY, 0, H + 80);
+      swGrad.addColorStop(0, '#180d29');
+      swGrad.addColorStop(0.5, '#0e071a');
+      swGrad.addColorStop(1, '#05020a');
+      ctx.fillStyle = swGrad;
+      ctx.fillRect(-100, groundY, W + 200, H - groundY + 120);
+
+      const spillGlow = ctx.createRadialGradient(W * 0.5, groundY + 12, 20, W * 0.5, groundY + 35, shopW * 0.68);
+      spillGlow.addColorStop(0, 'rgba(251, 191, 36, 0.42)');
+      spillGlow.addColorStop(0.45, 'rgba(255, 30, 122, 0.16)');
+      spillGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = spillGlow;
+      ctx.fillRect(-100, groundY, W + 200, H - groundY + 120);
+
+      // 4. STRUCTURE ARCHITECTURALE ART DÉCO COMPLÈTE DU CROUSTY
+      // Corps principal de la façade
+      const facadeGrad = ctx.createLinearGradient(shopX, shopY, shopX, groundY);
+      facadeGrad.addColorStop(0, '#23103a');
+      facadeGrad.addColorStop(0.5, '#190b2c');
+      facadeGrad.addColorStop(1, '#11061e');
+      ctx.fillStyle = facadeGrad;
+      ctx.fillRect(shopX, shopY, shopW, shopH);
+
+      // Fronton Art Déco en gradins au sommet
+      ctx.fillStyle = '#1e0d33';
+      ctx.fillRect(shopX + shopW * 0.14, shopY - 22, shopW * 0.72, 22);
+      ctx.fillRect(shopX + shopW * 0.28, shopY - 40, shopW * 0.44, 18);
+
+      // Corniche néon double (cyan & rose)
+      ctx.save();
+      ctx.shadowColor = '#00f0ff';
+      ctx.shadowBlur = 12;
+      ctx.fillStyle = '#00f0ff';
+      ctx.fillRect(shopX - 8, shopY - 4, shopW + 16, 4);
+      ctx.shadowColor = '#ff1e7a';
+      ctx.fillStyle = '#ff1e7a';
+      ctx.fillRect(shopX - 4, shopY + 4, shopW + 8, 2.5);
+      ctx.restore();
+
+      // Pilastres Art Déco cannelés encadrant la vitrine et la porte
+      const pillarPositions = [shopX + 8, shopX + shopW * 0.64, shopX + shopW - 26];
+      pillarPositions.forEach((px) => {
+        const pilGrad = ctx.createLinearGradient(px, shopY, px + 18, shopY);
+        pilGrad.addColorStop(0, '#30164d');
+        pilGrad.addColorStop(0.5, '#1f0d36');
+        pilGrad.addColorStop(1, '#120721');
+        ctx.fillStyle = pilGrad;
+        ctx.fillRect(px, shopY + 10, 18, shopH - 10);
+        ctx.strokeStyle = 'rgba(251, 191, 36, 0.28)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(px + 3, shopY + 16, 12, shopH - 22);
+      });
+
+      // Appliques murales dorées sur les pilastres extérieurs
+      [shopX + 17, shopX + shopW - 17].forEach((ax) => {
+        const ay = shopY + shopH * 0.5;
+        const ag = ctx.createRadialGradient(ax, ay, 2, ax, ay, 36);
+        ag.addColorStop(0, 'rgba(254, 240, 138, 0.55)');
+        ag.addColorStop(1, 'rgba(254, 240, 138, 0)');
+        ctx.fillStyle = ag;
+        ctx.beginPath();
+        ctx.arc(ax, ay, 36, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#fef3c7';
+        ctx.fillRect(ax - 3, ay - 7, 6, 14);
+      });
+
+      // 5. GRAND MÉDAILLON LUMINEUX AVEC L'IMAGE OFFICIELLE DU CROUSTY AU SOMMET
+      const emblemR = Math.min(54, shopW * 0.11);
+      const emblemX = W * 0.5;
+      const emblemY = shopY - 56;
+      const emblemAura = ctx.createRadialGradient(emblemX, emblemY, emblemR * 0.2, emblemX, emblemY, emblemR * 1.9);
+      emblemAura.addColorStop(0, 'rgba(251, 191, 36, 0.55)');
+      emblemAura.addColorStop(0.5, 'rgba(0, 240, 255, 0.24)');
+      emblemAura.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = emblemAura;
+      ctx.beginPath();
+      ctx.arc(emblemX, emblemY, emblemR * 1.9, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#0c041a';
+      ctx.beginPath();
+      ctx.arc(emblemX, emblemY, emblemR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.strokeStyle = '#00f0ff';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(emblemX, emblemY, emblemR + 5, 0, Math.PI * 2);
+      ctx.stroke();
+
+      if (croustyImgReady) {
+        const iw = emblemR * 1.88;
+        const ih = (croustyImg.naturalHeight / Math.max(1, croustyImg.naturalWidth)) * iw;
+        ctx.drawImage(croustyImg, emblemX - iw * 0.5, emblemY - ih * 0.5, iw, ih);
+      }
+
+      // 6. ENSEIGNE NÉON AMÉLIORÉE "★ CROUSTY ★"
+      const signW = shopW * 0.78;
+      const signH = 60;
+      const signX = W * 0.5 - signW * 0.5;
+      const signY = shopY + 14;
+      const neonFlicker = (Math.sin(time * 21) > 0.94) ? 0.65 : 1;
+
+      ctx.fillStyle = '#090214';
+      ctx.beginPath();
+      ctx.roundRect(signX, signY, signW, signH, 10);
+      ctx.fill();
+
+      ctx.save();
+      ctx.globalAlpha = neonFlicker;
+      ctx.strokeStyle = '#00f0ff';
+      ctx.lineWidth = 2.4;
+      ctx.shadowColor = '#00f0ff';
+      ctx.shadowBlur = 14;
+      ctx.beginPath();
+      ctx.roundRect(signX, signY, signW, signH, 10);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#ff1e7a';
+      ctx.lineWidth = 1.5;
+      ctx.shadowColor = '#ff1e7a';
+      ctx.beginPath();
+      ctx.roundRect(signX + 4, signY + 4, signW - 8, signH - 8, 7);
+      ctx.stroke();
+
+      const textGrad = ctx.createLinearGradient(0, signY + 8, 0, signY + 44);
+      textGrad.addColorStop(0, '#fef08a');
+      textGrad.addColorStop(0.55, '#fbbf24');
+      textGrad.addColorStop(1, '#ff1e7a');
+      ctx.fillStyle = textGrad;
+      ctx.shadowColor = '#ff1e7a';
+      ctx.shadowBlur = 18;
+      ctx.font = `700 ${Math.round(Math.min(40, signW * 0.11))}px "Bebas Neue", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('★  CROUSTY  ★', W * 0.5, signY + 26);
+
+      ctx.shadowBlur = 6;
+      ctx.fillStyle = '#00f0ff';
+      ctx.font = '700 9px Montserrat, sans-serif';
+      ctx.fillText('MIAMI  •  24/7', W * 0.5, signY + 48);
+      ctx.restore();
+
+      // Auvent rayé rétro au-dessus de la vitrine et de la porte
+      const awnY = signY + signH + 10;
+      const awnH = 22;
+      const stripes = 14;
+      const stripeW = (shopW - 36) / stripes;
+      for (let i = 0; i < stripes; i++) {
+        ctx.fillStyle = i % 2 === 0 ? '#9d174d' : '#1e1b4b';
+        ctx.fillRect(shopX + 18 + i * stripeW, awnY, stripeW + 0.5, awnH);
+      }
+
+      // 7. VITRINE ÉPURÉE (SANS AUTOCOLLANT) LAISSANT VOIR L'INTÉRIEUR CHALEUREUX DU CROUSTY
+      const winX = shopX + 34;
+      const winY = awnY + awnH + 10;
+      const winW = shopW * 0.64 - 42;
+      const winH = groundY - winY - 40;
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(winX, winY, winW, winH);
+      ctx.clip();
+
+      // Fond intérieur chaud boisé
+      const intGrad = ctx.createLinearGradient(winX, winY, winX, winY + winH);
+      intGrad.addColorStop(0, '#4a1d0d');
+      intGrad.addColorStop(0.5, '#78350f');
+      intGrad.addColorStop(1, '#291007');
+      ctx.fillStyle = intGrad;
+      ctx.fillRect(winX, winY, winW, winH);
+
+      // Panneau de menu rétro lumineux au fond
+      const menuW = winW * 0.52;
+      ctx.fillStyle = '#12070d';
+      ctx.fillRect(winX + winW * 0.24, winY + 16, menuW, 30);
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(winX + winW * 0.24, winY + 16, menuW, 30);
+      ctx.fillStyle = '#fef08a';
+      ctx.fillRect(winX + winW * 0.29, winY + 24, menuW * 0.78, 3);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
+      ctx.fillRect(winX + winW * 0.29, winY + 32, menuW * 0.62, 2.5);
+      ctx.fillRect(winX + winW * 0.29, winY + 38, menuW * 0.48, 2.5);
+
+      // 3 lampes suspendues dorées + cônes de lumière chaude
+      [0.2, 0.5, 0.8].forEach((lr) => {
+        const lx = winX + winW * lr;
+        ctx.strokeStyle = '#09030a';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(lx, winY);
+        ctx.lineTo(lx, winY + 26);
+        ctx.stroke();
+
+        const cone = ctx.createLinearGradient(lx, winY + 26, lx, winY + winH);
+        cone.addColorStop(0, 'rgba(254, 240, 138, 0.42)');
+        cone.addColorStop(1, 'rgba(254, 240, 138, 0)');
+        ctx.fillStyle = cone;
+        ctx.beginPath();
+        ctx.moveTo(lx - 8, winY + 26);
+        ctx.lineTo(lx + 8, winY + 26);
+        ctx.lineTo(lx + 42, winY + winH);
+        ctx.lineTo(lx - 42, winY + winH);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = '#fbbf24';
+        ctx.beginPath();
+        ctx.arc(lx, winY + 26, 8, Math.PI, 0);
+        ctx.fill();
+      });
+
+      // Comptoir en bois, vitrine chauffante & banquette bordeaux + tabourets
+      const counterY = winY + winH * 0.64;
+      ctx.fillStyle = '#3b150c';
+      ctx.fillRect(winX, counterY, winW, winH - (counterY - winY));
+      ctx.fillStyle = '#b45309';
+      ctx.fillRect(winX, counterY, winW, 5);
+
+      // Tabourets de bar devant le comptoir
+      [0.18, 0.42, 0.66, 0.86].forEach((sr) => {
+        const sx = winX + winW * sr;
+        ctx.fillStyle = '#9f1239';
+        ctx.beginPath();
+        ctx.roundRect(sx - 11, counterY + 12, 22, 8, 4);
+        ctx.fill();
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillRect(sx - 2, counterY + 20, 4, 24);
+      });
+
+      // Reflets diagonaux et fines gouttes sur la vitre
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+      ctx.beginPath();
+      ctx.moveTo(winX + 18, winY);
+      ctx.lineTo(winX + 64, winY);
+      ctx.lineTo(winX + 12, winY + winH);
+      ctx.lineTo(winX - 20, winY + winH);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = 'rgba(224, 242, 254, 0.25)';
+      ctx.lineWidth = 1;
+      for (let g = 0; g < 16; g++) {
+        const gx = winX + ((g * 43) % Math.max(10, winW - 10)) + 5;
+        const gy = winY + ((time * 36 + g * 29) % Math.max(10, winH - 12));
+        ctx.beginPath();
+        ctx.moveTo(gx, gy);
+        ctx.lineTo(gx, gy + 7);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Cadre de vitrine + soubassement Art Déco
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 2.4;
+      ctx.strokeRect(winX, winY, winW, winH);
+      ctx.fillStyle = '#150826';
+      ctx.fillRect(winX - 2, winY + winH + 2, winW + 4, 38);
+
+      // Panneau néon "OUVERT" dans le coin haut gauche de la vitrine
+      ctx.save();
+      ctx.fillStyle = '#090212';
+      ctx.strokeStyle = '#ff1e7a';
+      ctx.lineWidth = 1.6;
+      ctx.shadowColor = '#ff1e7a';
+      ctx.shadowBlur = 10;
+      ctx.beginPath();
+      ctx.roundRect(winX + 10, winY + 10, 62, 22, 5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ff70a6';
+      ctx.font = '800 10px Montserrat, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('OUVERT', winX + 41, winY + 21);
+      ctx.restore();
+
+      // 8. PORTE D'ENTRÉE QUI S'OUVRE VERS L'INTÉRIEUR LUMINEUX
+      const doorX = shopX + shopW * 0.64 + 26;
+      const doorW = shopX + shopW - 34 - doorX;
+      const doorY = winY;
+      const doorH = groundY - doorY;
+
+      // Lumière chaude dorée venant de l'intérieur quand la porte s'entrouvre
+      const innerLight = ctx.createLinearGradient(doorX, doorY, doorX, groundY);
+      innerLight.addColorStop(0, `rgba(254, 240, 138, ${0.42 + doorOpen * 0.5})`);
+      innerLight.addColorStop(1, `rgba(245, 158, 11, ${0.28 + doorOpen * 0.45})`);
+      ctx.fillStyle = innerLight;
+      ctx.fillRect(doorX, doorY, doorW, doorH);
+
+      // Battant de porte vitré qui pivote
+      const leafW = Math.max(8, doorW * (1 - doorOpen * 0.72));
+      ctx.fillStyle = '#1b0b2e';
+      ctx.fillRect(doorX, doorY, leafW, doorH);
+      ctx.fillStyle = 'rgba(254, 240, 138, 0.32)';
+      ctx.fillRect(doorX + 6, doorY + 10, Math.max(2, leafW - 12), doorH * 0.56);
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(doorX, doorY, leafW, doorH);
+      if (leafW > 16) {
+        ctx.fillStyle = '#fde047';
+        ctx.fillRect(doorX + leafW - 10, doorY + doorH * 0.54, 4, 16);
+      }
+
+      ctx.restore();
+
+      // Pluie au premier plan
+      updateAndDrawRain();
+    }
+
+    // =========================================================
+    // 5. PLAN 3 (12s - 18s) : ARRIÈRE-SALLE & RENCONTRE AVEC DON CROUSTY
+    // =========================================================
+    function drawScene3DonCrousty(p, time) {
+      const zoom = lerp(0.96, 1.07, easeInOutCubic(p));
+      const breathe = Math.sin(time * 1.8) * 2.2;
+
+      ctx.save();
+      ctx.translate(W * 0.5, H * 0.5);
+      ctx.scale(zoom, zoom);
+      ctx.translate(-W * 0.5, -H * 0.5);
+
+      // 1. Fond feutré sombre de l'arrière-salle du Crousty
+      const roomGrad = ctx.createRadialGradient(W * 0.5, H * 0.36, 30, W * 0.5, H * 0.5, Math.max(W, H) * 0.78);
+      roomGrad.addColorStop(0, '#361214');
+      roomGrad.addColorStop(0.5, '#19070b');
+      roomGrad.addColorStop(1, '#060205');
+      ctx.fillStyle = roomGrad;
+      ctx.fillRect(0, 0, W, H);
+
+      // Fenêtre latérale lointaine laissant filtrer un reflet néon cyan de la rue
+      ctx.fillStyle = 'rgba(0, 240, 255, 0.06)';
+      ctx.fillRect(W * 0.05, H * 0.16, W * 0.14, H * 0.42);
+
+      // 1b. Décorations murales de l'arrière-salle (papier peint rayé, boiseries, cadres dorés, appliques & étagère)
+      // Rayures subtiles de papier peint bordeaux vintage
+      ctx.fillStyle = 'rgba(120, 20, 42, 0.10)';
+      for (let wx = 0; wx < W; wx += 34) {
+        ctx.fillRect(wx, 0, 12, H * 0.65);
+      }
+
+      // Cimaises & boiseries murales en acajou derrière la banquette
+      const railY = H * 0.46;
+      ctx.fillStyle = '#1b0907';
+      ctx.fillRect(0, railY, W, H * 0.4);
+      ctx.fillStyle = 'rgba(251, 191, 36, 0.22)';
+      ctx.fillRect(0, railY, W, 2.5);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+      ctx.fillRect(0, railY + 2.5, W, 5);
+
+      // Tableau encadré doré à gauche (paysage nocturne Vice City / palmiers)
+      const frameW = Math.min(130, W * 0.15);
+      const frameH = Math.min(92, H * 0.16);
+      const leftFrameX = W * 0.5 - Math.min(W * 0.34, 320) - frameW * 0.5;
+      const frameY = H * 0.19;
+
+      if (leftFrameX > 16) {
+        ctx.save();
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+        ctx.fillRect(leftFrameX + 5, frameY + 6, frameW, frameH);
+        const artGrad = ctx.createLinearGradient(leftFrameX, frameY, leftFrameX, frameY + frameH);
+        artGrad.addColorStop(0, '#1e0b36');
+        artGrad.addColorStop(0.55, '#7c1d4c');
+        artGrad.addColorStop(1, '#2d0c18');
+        ctx.fillStyle = artGrad;
+        ctx.fillRect(leftFrameX, frameY, frameW, frameH);
+        ctx.fillStyle = 'rgba(251, 191, 36, 0.72)';
+        ctx.beginPath();
+        ctx.arc(leftFrameX + frameW * 0.5, frameY + frameH * 0.56, frameH * 0.19, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#120418';
+        ctx.fillRect(leftFrameX + 4, frameY + frameH * 0.64, frameW - 8, frameH * 0.32);
+        ctx.strokeStyle = '#b45309';
+        ctx.lineWidth = 6;
+        ctx.strokeRect(leftFrameX, frameY, frameW, frameH);
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 1.4;
+        ctx.strokeRect(leftFrameX + 3, frameY + 3, frameW - 6, frameH - 6);
+        ctx.restore();
+      }
+
+      // Tableau encadré doré à droite (médaillon "D • C") + petite étagère à bouteilles
+      const rightFrameX = W * 0.5 + Math.min(W * 0.34, 320) - frameW * 0.5;
+      if (rightFrameX + frameW < W - 16) {
+        ctx.save();
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+        ctx.fillRect(rightFrameX + 5, frameY + 6, frameW, frameH);
+        const crestBg = ctx.createRadialGradient(
+          rightFrameX + frameW * 0.5, frameY + frameH * 0.5, 4,
+          rightFrameX + frameW * 0.5, frameY + frameH * 0.5, frameW * 0.65
+        );
+        crestBg.addColorStop(0, '#45121d');
+        crestBg.addColorStop(1, '#14050a');
+        ctx.fillStyle = crestBg;
+        ctx.fillRect(rightFrameX, frameY, frameW, frameH);
+
+        ctx.strokeStyle = 'rgba(251, 191, 36, 0.7)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(rightFrameX + frameW * 0.5, frameY + frameH * 0.5, frameH * 0.28, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = '#fbbf24';
+        ctx.font = `700 ${Math.round(frameH * 0.32)}px "Bebas Neue", sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('D • C', rightFrameX + frameW * 0.5, frameY + frameH * 0.51);
+
+        ctx.strokeStyle = '#b45309';
+        ctx.lineWidth = 6;
+        ctx.strokeRect(rightFrameX, frameY, frameW, frameH);
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 1.4;
+        ctx.strokeRect(rightFrameX + 3, frameY + 3, frameW - 6, frameH - 6);
+
+        const rackY = frameY + frameH + 34;
+        ctx.fillStyle = '#240c06';
+        ctx.fillRect(rightFrameX - 6, rackY, frameW + 12, 6);
+        ctx.fillStyle = 'rgba(251, 191, 36, 0.28)';
+        ctx.fillRect(rightFrameX - 6, rackY, frameW + 12, 1.4);
+
+        const bottles = [
+          { rx: 0.14, h: 24, w: 9,  c: '#14532d' },
+          { rx: 0.34, h: 28, w: 10, c: '#78350f' },
+          { rx: 0.56, h: 22, w: 9,  c: '#7f1d1d' },
+          { rx: 0.78, h: 26, w: 9,  c: '#1e3a8a' }
+        ];
+        bottles.forEach((bt) => {
+          const bx = rightFrameX + frameW * bt.rx;
+          ctx.fillStyle = bt.c;
+          ctx.fillRect(bx, rackY - bt.h, bt.w, bt.h);
+          ctx.fillRect(bx + bt.w * 0.28, rackY - bt.h - 7, bt.w * 0.44, 7);
+          ctx.fillStyle = 'rgba(254, 240, 138, 0.55)';
+          ctx.fillRect(bx + 1.5, rackY - bt.h * 0.58, bt.w - 3, 5);
+        });
+        ctx.restore();
+      }
+
+      // Deux appliques murales dorées tamisées encadrant la banquette
+      [-1, 1].forEach((dir) => {
+        const scX = W * 0.5 + dir * Math.min(W * 0.24, 215);
+        const scY = H * 0.30;
+        const scGlow = ctx.createRadialGradient(scX, scY, 3, scX, scY, 68);
+        scGlow.addColorStop(0, 'rgba(254, 240, 138, 0.36)');
+        scGlow.addColorStop(0.45, 'rgba(245, 158, 11, 0.10)');
+        scGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = scGlow;
+        ctx.beginPath();
+        ctx.arc(scX, scY, 68, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#92400e';
+        ctx.fillRect(scX - 3, scY + 4, 6, 12);
+        ctx.fillStyle = '#fef3c7';
+        ctx.beginPath();
+        ctx.moveTo(scX - 8, scY + 5);
+        ctx.lineTo(scX + 8, scY + 5);
+        ctx.lineTo(scX + 5, scY - 9);
+        ctx.lineTo(scX - 5, scY - 9);
+        ctx.closePath();
+        ctx.fill();
+      });
+
+      // 2. Banquette en cuir bordeaux capitonnée derrière Don Crousty
+      const boothW = Math.min(540, W * 0.68);
+      const boothH = H * 0.44;
+      const boothX = W * 0.5 - boothW * 0.5;
+      const boothY = H * 0.44;
+      const leatherGrad = ctx.createLinearGradient(0, boothY, 0, boothY + boothH);
+      leatherGrad.addColorStop(0, '#6e1423');
+      leatherGrad.addColorStop(0.55, '#470a14');
+      leatherGrad.addColorStop(1, '#1e0409');
+      ctx.fillStyle = leatherGrad;
+      ctx.beginPath();
+      ctx.roundRect(boothX, boothY, boothW, boothH, [24, 24, 0, 0]);
+      ctx.fill();
+
+      // Capitonnage en losanges & boutons dorés
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.35)';
+      ctx.lineWidth = 1.4;
+      for (let bx = boothX + 34; bx < boothX + boothW - 24; bx += 54) {
+        for (let by = boothY + 28; by < boothY + boothH - 40; by += 48) {
+          ctx.beginPath();
+          ctx.arc(bx, by, 3, 0, Math.PI * 2);
+          ctx.fillStyle = '#2b060d';
+          ctx.fill();
+          ctx.beginPath();
+          ctx.moveTo(bx - 24, by - 22);
+          ctx.lineTo(bx + 24, by + 22);
+          ctx.moveTo(bx + 24, by - 22);
+          ctx.lineTo(bx - 24, by + 22);
+          ctx.stroke();
+        }
+      }
+
+      // 3. Lampe suspendue dorée & faisceau dramatique sur Don Crousty
+      const lampY = H * 0.16;
+      const lampCone = ctx.createLinearGradient(W * 0.5, lampY, W * 0.5, H * 0.85);
+      lampCone.addColorStop(0, 'rgba(254, 240, 138, 0.36)');
+      lampCone.addColorStop(0.5, 'rgba(245, 158, 11, 0.12)');
+      lampCone.addColorStop(1, 'rgba(245, 158, 11, 0)');
+      ctx.fillStyle = lampCone;
+      ctx.beginPath();
+      ctx.moveTo(W * 0.5 - 32, lampY);
+      ctx.lineTo(W * 0.5 + 32, lampY);
+      ctx.lineTo(W * 0.5 + 260, H * 0.86);
+      ctx.lineTo(W * 0.5 - 260, H * 0.86);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = '#1f1612';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(W * 0.5, 0);
+      ctx.lineTo(W * 0.5, lampY - 12);
+      ctx.stroke();
+
+      const shadeGrad = ctx.createLinearGradient(W * 0.5 - 48, lampY - 14, W * 0.5 + 48, lampY);
+      shadeGrad.addColorStop(0, '#92400e');
+      shadeGrad.addColorStop(0.5, '#fbbf24');
+      shadeGrad.addColorStop(1, '#78350f');
+      ctx.fillStyle = shadeGrad;
+      ctx.beginPath();
+      ctx.moveTo(W * 0.5 - 18, lampY - 16);
+      ctx.lineTo(W * 0.5 + 18, lampY - 16);
+      ctx.lineTo(W * 0.5 + 48, lampY + 4);
+      ctx.lineTo(W * 0.5 - 48, lampY + 4);
+      ctx.closePath();
+      ctx.fill();
+
+      // 4. DON CROUSTY — PARRAIN ITALIEN DÉTAILLÉ (COSTUME RAYÉ, ROSE ROUGE, VISAGE EXPRESSIF)
+      const donScale = Math.min(1.18, Math.max(0.68, Math.min(W, H) / 680));
+      ctx.save();
+      ctx.translate(W * 0.5, H * 0.62 + breathe);
+      ctx.scale(donScale, donScale);
+
+      // Épaules & veste de costume sombre à fines rayures
+      const suitGrad = ctx.createLinearGradient(-155, -20, 155, 190);
+      suitGrad.addColorStop(0, '#181e30');
+      suitGrad.addColorStop(0.5, '#0e1220');
+      suitGrad.addColorStop(1, '#060810');
+      ctx.fillStyle = suitGrad;
+      ctx.beginPath();
+      ctx.moveTo(-152, 185);
+      ctx.quadraticCurveTo(-154, 48, -112, 14);
+      ctx.lineTo(-42, -6);
+      ctx.lineTo(42, -6);
+      ctx.lineTo(112, 14);
+      ctx.quadraticCurveTo(154, 48, 152, 185);
+      ctx.closePath();
+      ctx.fill();
+
+      // Fines rayures verticales du costume italien
+      ctx.save();
+      ctx.clip();
+      ctx.strokeStyle = 'rgba(226, 232, 240, 0.11)';
+      ctx.lineWidth = 1.2;
+      for (let sx = -140; sx <= 140; sx += 14) {
+        ctx.beginPath();
+        ctx.moveTo(sx, -10);
+        ctx.lineTo(sx, 190);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Reflets néon/doré subtils sur les épaules
+      ctx.strokeStyle = 'rgba(0, 240, 255, 0.25)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-140, 62);
+      ctx.quadraticCurveTo(-136, 28, -108, 14);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(251, 191, 36, 0.34)';
+      ctx.beginPath();
+      ctx.moveTo(140, 62);
+      ctx.quadraticCurveTo(136, 28, 108, 14);
+      ctx.stroke();
+
+      // Chemise blanche immaculée + cravate bordeaux soyeuse
+      ctx.fillStyle = '#f8fafc';
+      ctx.beginPath();
+      ctx.moveTo(-34, -8);
+      ctx.lineTo(34, -8);
+      ctx.lineTo(0, 108);
+      ctx.closePath();
+      ctx.fill();
+
+      const tieGrad = ctx.createLinearGradient(0, 4, 0, 112);
+      tieGrad.addColorStop(0, '#be123c');
+      tieGrad.addColorStop(0.55, '#881337');
+      tieGrad.addColorStop(1, '#4c0519');
+      ctx.fillStyle = tieGrad;
+      ctx.beginPath();
+      ctx.moveTo(-10, 4);
+      ctx.lineTo(10, 4);
+      ctx.lineTo(6, 22);
+      ctx.lineTo(14, 96);
+      ctx.lineTo(0, 114);
+      ctx.lineTo(-14, 96);
+      ctx.lineTo(-6, 22);
+      ctx.closePath();
+      ctx.fill();
+
+      // Revers pointus du costume
+      ctx.fillStyle = '#141a2b';
+      ctx.beginPath();
+      ctx.moveTo(-42, -6);
+      ctx.lineTo(-68, 36);
+      ctx.lineTo(-42, 46);
+      ctx.lineTo(-12, 108);
+      ctx.lineTo(-24, 18);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(42, -6);
+      ctx.lineTo(68, 36);
+      ctx.lineTo(42, 46);
+      ctx.lineTo(12, 108);
+      ctx.lineTo(24, 18);
+      ctx.closePath();
+      ctx.fill();
+
+      // Rose rouge à la boutonnière gauche
+      ctx.fillStyle = '#15803d';
+      ctx.beginPath();
+      ctx.ellipse(54, 48, 8, 3.5, -0.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#e11d48';
+      ctx.beginPath();
+      ctx.arc(48, 42, 8.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#9f1239';
+      ctx.beginPath();
+      ctx.arc(48, 42, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Cou & visage sculpté de Don Crousty
+      ctx.fillStyle = '#b9815d';
+      ctx.fillRect(-20, -34, 40, 34);
+
+      // Oreilles
+      ctx.fillStyle = '#c48c67';
+      ctx.beginPath();
+      ctx.ellipse(-44, -84, 8, 16, -0.1, 0, Math.PI * 2);
+      ctx.ellipse(44, -84, 8, 16, 0.1, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Tête à mâchoire carrée charismatique
+      const skinGrad = ctx.createLinearGradient(-44, -148, 44, -26);
+      skinGrad.addColorStop(0, '#e5b590');
+      skinGrad.addColorStop(0.52, '#cc946e');
+      skinGrad.addColorStop(1, '#965f3e');
+      ctx.fillStyle = skinGrad;
+      ctx.beginPath();
+      ctx.moveTo(-43, -118);
+      ctx.quadraticCurveTo(-46, -62, -31, -38);
+      ctx.quadraticCurveTo(0, -18, 31, -38);
+      ctx.quadraticCurveTo(46, -62, 43, -118);
+      ctx.quadraticCurveTo(40, -158, 0, -160);
+      ctx.quadraticCurveTo(-40, -158, -43, -118);
+      ctx.closePath();
+      ctx.fill();
+
+      // Ombre de barbe légère sur la mâchoire
+      ctx.fillStyle = 'rgba(30, 20, 20, 0.16)';
+      ctx.beginPath();
+      ctx.moveTo(-36, -66);
+      ctx.quadraticCurveTo(-30, -36, 0, -24);
+      ctx.quadraticCurveTo(30, -36, 36, -66);
+      ctx.quadraticCurveTo(0, -52, -36, -66);
+      ctx.closePath();
+      ctx.fill();
+
+      // Cheveux gominés en arrière poivre et sel
+      const hairGrad = ctx.createLinearGradient(0, -170, 0, -112);
+      hairGrad.addColorStop(0, '#1e293b');
+      hairGrad.addColorStop(0.55, '#0f172a');
+      hairGrad.addColorStop(1, '#334155');
+      ctx.fillStyle = hairGrad;
+      ctx.beginPath();
+      ctx.moveTo(-45, -104);
+      ctx.quadraticCurveTo(-50, -156, 0, -168);
+      ctx.quadraticCurveTo(50, -156, 45, -104);
+      ctx.lineTo(39, -124);
+      ctx.quadraticCurveTo(0, -140, -39, -124);
+      ctx.closePath();
+      ctx.fill();
+
+      // Tempes grisonnantes élégantes
+      ctx.strokeStyle = 'rgba(226, 232, 240, 0.45)';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(-42, -112);
+      ctx.lineTo(-34, -134);
+      ctx.moveTo(42, -112);
+      ctx.lineTo(34, -134);
+      ctx.stroke();
+
+      // Sourcils fournis, regard perçant & rides d'expression
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-30, -104);
+      ctx.quadraticCurveTo(-18, -109, -8, -103);
+      ctx.moveTo(8, -103);
+      ctx.quadraticCurveTo(18, -109, 30, -104);
+      ctx.stroke();
+
+      [-18, 18].forEach((ex) => {
+        ctx.fillStyle = '#f8fafc';
+        ctx.beginPath();
+        ctx.ellipse(ex, -93, 9, 4.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#29150e';
+        ctx.beginPath();
+        ctx.arc(ex, -93, 3.6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(ex - 1.2, -94.2, 1.1, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      // Nez sculpté
+      ctx.strokeStyle = 'rgba(82, 42, 22, 0.55)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, -96);
+      ctx.lineTo(3, -72);
+      ctx.quadraticCurveTo(0, -68, -5, -72);
+      ctx.stroke();
+
+      // Fine moustache italienne poivre & sel + sourire confiant en coin
+      ctx.fillStyle = '#1e293b';
+      ctx.beginPath();
+      ctx.moveTo(0, -65);
+      ctx.quadraticCurveTo(-14, -67, -23, -59);
+      ctx.quadraticCurveTo(-12, -57, 0, -60);
+      ctx.quadraticCurveTo(12, -57, 23, -59);
+      ctx.quadraticCurveTo(14, -67, 0, -65);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = '#4a1d15';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(-12, -52);
+      ctx.quadraticCurveTo(2, -48, 16, -54);
+      ctx.stroke();
+
+      ctx.restore();
+
+      // 5. Bord de table sombre au premier plan (épuré : verre de whisky, 2 cartes & cigare fumant)
+      const fgTableY = H * 0.82;
+      const fgGrad = ctx.createLinearGradient(0, fgTableY, 0, H);
+      fgGrad.addColorStop(0, '#36150b');
+      fgGrad.addColorStop(0.24, '#1b0905');
+      fgGrad.addColorStop(1, '#050202');
+      ctx.fillStyle = fgGrad;
+      ctx.fillRect(0, fgTableY, W, H - fgTableY);
+
+      // Reflet chaud de la lampe suspendue sur le vernis de la table
+      const tableLampRefl = ctx.createRadialGradient(W * 0.5, fgTableY + 8, 10, W * 0.5, fgTableY + 20, W * 0.32);
+      tableLampRefl.addColorStop(0, 'rgba(254, 240, 138, 0.16)');
+      tableLampRefl.addColorStop(1, 'rgba(254, 240, 138, 0)');
+      ctx.fillStyle = tableLampRefl;
+      ctx.fillRect(0, fgTableY, W, H - fgTableY);
+
+      ctx.strokeStyle = 'rgba(251, 191, 36, 0.3)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(0, fgTableY);
+      ctx.lineTo(W, fgTableY);
+      ctx.stroke();
+
+      // Veines subtiles sur le bois verni du premier plan
+      ctx.strokeStyle = 'rgba(255, 200, 140, 0.05)';
+      ctx.lineWidth = 1.4;
+      for (let ty = fgTableY + 12; ty < H; ty += 16) {
+        ctx.beginPath();
+        ctx.moveTo(0, ty);
+        ctx.bezierCurveTo(W * 0.35, ty + 4, W * 0.7, ty - 4, W, ty);
+        ctx.stroke();
+      }
+
+      // Verre de whisky avec glaçons sur sous-verre (côté gauche)
+      const glassX = W * 0.5 - Math.min(W * 0.24, 210);
+      const glassY = fgTableY + 14;
+      ctx.save();
+      ctx.fillStyle = '#451a03';
+      ctx.beginPath();
+      ctx.ellipse(glassX, glassY + 2, 20, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(251, 191, 36, 0.5)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      ctx.fillStyle = 'rgba(217, 119, 6, 0.52)';
+      ctx.fillRect(glassX - 14, glassY - 21, 28, 19);
+      ctx.fillStyle = 'rgba(224, 242, 254, 0.42)';
+      ctx.fillRect(glassX - 10, glassY - 19, 8, 8);
+      ctx.fillRect(glassX + 1, glassY - 16, 8, 7);
+
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.38)';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(glassX - 16, glassY - 36, 32, 36);
+      ctx.fillStyle = 'rgba(254, 240, 138, 0.35)';
+      ctx.fillRect(glassX - 11, glassY - 32, 4, 26);
+      ctx.restore();
+
+      // Deux cartes à jouer (As de Pique & Roi de Cœur) posées discrètement
+      const cardsX = W * 0.5 - Math.min(W * 0.11, 96);
+      const cardsY = fgTableY + 12;
+      ctx.save();
+      ctx.translate(cardsX, cardsY);
+      ctx.rotate(-0.18);
+      ctx.fillStyle = '#f8fafc';
+      ctx.beginPath();
+      ctx.roundRect(-14, -9, 28, 18, 2.5);
+      ctx.fill();
+      ctx.fillStyle = '#0f172a';
+      ctx.font = '800 9px Montserrat, sans-serif';
+      ctx.fillText('A♠', -10, 3);
+      ctx.restore();
+
+      ctx.save();
+      ctx.translate(cardsX + 18, cardsY + 4);
+      ctx.rotate(0.14);
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.roundRect(-14, -9, 28, 18, 2.5);
+      ctx.fill();
+      ctx.fillStyle = '#e11d48';
+      ctx.font = '800 9px Montserrat, sans-serif';
+      ctx.fillText('K♥', -10, 3);
+      ctx.restore();
+
+      // Cendrier sombre & cigare cubain incandescent (côté droit)
+      const cigarX = W * 0.5 + Math.min(W * 0.22, 190);
+      const cigarY = fgTableY + 8;
+      ctx.save();
+      ctx.fillStyle = '#18121a';
+      ctx.beginPath();
+      ctx.ellipse(cigarX, cigarY + 4, 26, 7, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(251, 191, 36, 0.35)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.strokeStyle = '#5a2e16';
+      ctx.lineWidth = 5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(cigarX - 24, cigarY - 2);
+      ctx.lineTo(cigarX + 18, cigarY + 4);
+      ctx.stroke();
+      const ember = 0.65 + 0.35 * Math.sin(time * 5.2);
+      ctx.shadowColor = '#f97316';
+      ctx.shadowBlur = 12 * ember;
+      ctx.fillStyle = `rgba(255, 115, 35, ${ember})`;
+      ctx.beginPath();
+      ctx.arc(cigarX - 25, cigarY - 2, 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // 6. Volutes de fumée tamisée flottant dans le faisceau de la lampe
+      smokePuffs.forEach((s) => {
+        s.y += s.vy;
+        s.x += s.vx + Math.sin(time + s.phase) * 0.25;
+        if (s.y < H * 0.14) {
+          s.y = H * 0.82;
+          s.x = W * 0.5 + (Math.random() - 0.5) * W * 0.42;
+        }
+        const sg = ctx.createRadialGradient(s.x, s.y, 4, s.x, s.y, s.r);
+        sg.addColorStop(0, `rgba(255, 240, 220, ${s.alpha})`);
+        sg.addColorStop(1, 'rgba(255, 240, 220, 0)');
+        ctx.fillStyle = sg;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      ctx.restore();
+    }
+
+    // =========================================================
+    // 6. PLAN 4 (18s - 24s) : MAIN ANATOMIQUE & AMAS DE 100 PIÈCES
+    // =========================================================
+    function drawScene4CoinsPush(p, time) {
+      // 1. Table en acajou verni vue en plongée avec incrustation dorée et faisceau de lampe
+      const woodGrad = ctx.createRadialGradient(W * 0.5, H * 0.48, 30, W * 0.5, H * 0.5, Math.max(W, H) * 0.78);
+      woodGrad.addColorStop(0, '#542213');
+      woodGrad.addColorStop(0.45, '#2b0e08');
+      woodGrad.addColorStop(0.85, '#120406');
+      woodGrad.addColorStop(1, '#070103');
+      ctx.fillStyle = woodGrad;
+      ctx.fillRect(0, 0, W, H);
+
+      // Veines fines et riches du bois d'acajou verni
+      for (let y = 18; y < H; y += 22) {
+        ctx.strokeStyle = y % 44 === 0 ? 'rgba(255, 200, 135, 0.055)' : 'rgba(0, 0, 0, 0.14)';
+        ctx.lineWidth = y % 44 === 0 ? 1.8 : 1.1;
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.bezierCurveTo(W * 0.33, y + Math.sin(y * 0.1) * 9, W * 0.66, y - Math.cos(y * 0.1) * 9, W, y);
+        ctx.stroke();
+      }
+
+      // Filet d'incrustation en laiton doré encadrant la table VIP
+      const insetX = Math.max(22, W * 0.045);
+      const insetY = Math.max(58, H * 0.11);
+      ctx.strokeStyle = 'rgba(251, 191, 36, 0.16)';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(insetX, insetY, W - insetX * 2, H - insetY * 2);
+      ctx.strokeStyle = 'rgba(251, 191, 36, 0.08)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(insetX + 6, insetY + 6, W - (insetX + 6) * 2, H - (insetY + 6) * 2);
+
+      // 2. Reflet néon rose & cyan discret sur le vernis de la table
+      const neonGloss = ctx.createRadialGradient(W * 0.16, H * 0.22, 10, W * 0.16, H * 0.22, W * 0.36);
+      neonGloss.addColorStop(0, 'rgba(255, 30, 122, 0.16)');
+      neonGloss.addColorStop(1, 'rgba(255, 30, 122, 0)');
+      ctx.fillStyle = neonGloss;
+      ctx.fillRect(0, 0, W, H);
+
+      const cyanGloss = ctx.createRadialGradient(W * 0.86, H * 0.24, 10, W * 0.86, H * 0.24, W * 0.32);
+      cyanGloss.addColorStop(0, 'rgba(0, 240, 255, 0.10)');
+      cyanGloss.addColorStop(1, 'rgba(0, 240, 255, 0)');
+      ctx.fillStyle = cyanGloss;
+      ctx.fillRect(0, 0, W, H);
+
+      // 2b. Détails riches posés sur la table vernie (Plan 4)
+      const propScale = Math.min(1.12, Math.max(0.65, W / 1040));
+
+      // CÔTÉ GAUCHE : sous-verre cuir/or, verre de whisky détaillé, pile de jetons 3D & paire de dés
+      if (W > 420) {
+        const leftPropX = W * 0.16;
+        const leftPropY = H * 0.54;
+        ctx.save();
+        ctx.translate(leftPropX, leftPropY);
+        ctx.scale(propScale, propScale);
+
+        // Sous-verre en cuir bordeaux surpiqué d'or
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+        ctx.beginPath();
+        ctx.ellipse(4, 10, 48, 28, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#3b0e16';
+        ctx.beginPath();
+        ctx.ellipse(0, 4, 46, 26, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(251, 191, 36, 0.55)';
+        ctx.lineWidth = 1.4;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.ellipse(0, 4, 39, 21, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Reflet ambré chaud du whisky traversant le verre
+        const amberGlow = ctx.createRadialGradient(0, 0, 6, 0, 2, 74);
+        amberGlow.addColorStop(0, 'rgba(245, 158, 11, 0.34)');
+        amberGlow.addColorStop(1, 'rgba(245, 158, 11, 0)');
+        ctx.fillStyle = amberGlow;
+        ctx.beginPath();
+        ctx.arc(0, 0, 74, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Verre de whisky en cristal vu en plongée (paroi épaisse + liquide + glaçons + bord brillant)
+        ctx.fillStyle = 'rgba(180, 83, 9, 0.78)';
+        ctx.beginPath();
+        ctx.ellipse(0, 1, 29, 17, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(251, 191, 36, 0.32)';
+        ctx.beginPath();
+        ctx.ellipse(-4, -2, 18, 9, -0.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Deux glaçons translucides taillés
+        ctx.fillStyle = 'rgba(224, 242, 254, 0.44)';
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.42)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.roundRect(-14, -9, 12, 11, 2);
+        ctx.roundRect(2, -3, 11, 10, 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Rebord supérieur du verre en cristal
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.52)';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.ellipse(0, -10, 31, 18, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(-31, -10);
+        ctx.lineTo(-29, 2);
+        ctx.moveTo(31, -10);
+        ctx.lineTo(29, 2);
+        ctx.stroke();
+
+        // Pile 3D de 4 jetons de casino de luxe + 1 jeton isolé
+        const stackColors = ['#10b981', '#00f0ff', '#ff1e7a', '#fbbf24'];
+        stackColors.forEach((col, ci) => {
+          const cx = 62;
+          const cy = 36 - ci * 5.2;
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+          ctx.beginPath();
+          ctx.ellipse(cx + 2, cy + 4, 18, 10, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = col;
+          ctx.beginPath();
+          ctx.ellipse(cx, cy, 18, 10, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+          ctx.lineWidth = 1.3;
+          ctx.setLineDash([4, 4]);
+          ctx.beginPath();
+          ctx.ellipse(cx, cy, 14, 7.6, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = 'rgba(9, 3, 20, 0.65)';
+          ctx.beginPath();
+          ctx.ellipse(cx, cy, 7.5, 4, 0, 0, Math.PI * 2);
+          ctx.fill();
+        });
+
+        // Paire de dés de casino rouge rubis posés au premier plan gauche
+        [
+          { x: -16, y: 58, rot: -0.25, pips: [[-4, -4], [4, 4], [0, 0]] },
+          { x: 14,  y: 68, rot:  0.32, pips: [[-4, -4], [4, -4], [-4, 4], [4, 4], [0, 0]] }
+        ].forEach((d) => {
+          ctx.save();
+          ctx.translate(d.x, d.y);
+          ctx.rotate(d.rot);
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.52)';
+          ctx.fillRect(-8, -6, 20, 20);
+          ctx.fillStyle = '#be123c';
+          ctx.beginPath();
+          ctx.roundRect(-10, -10, 20, 20, 3.5);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(255, 210, 220, 0.45)';
+          ctx.lineWidth = 1;
+          ctx.stroke();
+          ctx.fillStyle = '#ffffff';
+          d.pips.forEach(([px, py]) => {
+            ctx.beginPath();
+            ctx.arc(px, py, 1.7, 0, Math.PI * 2);
+            ctx.fill();
+          });
+          ctx.restore();
+        });
+
+        // Montre à gousset en or avec chaînette vers le haut gauche
+        ctx.save();
+        ctx.translate(-12, -88);
+        ctx.strokeStyle = 'rgba(251, 191, 36, 0.62)';
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([3, 2.5]);
+        ctx.beginPath();
+        ctx.moveTo(16, 4);
+        ctx.quadraticCurveTo(44, -18, 66, -4);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+        ctx.beginPath();
+        ctx.ellipse(3, 5, 19, 13, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#d97706';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 18, 12.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#fef9c3';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 13.5, 9, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(6, -3);
+        ctx.moveTo(0, 0);
+        ctx.lineTo(-3, 4);
+        ctx.stroke();
+        ctx.restore();
+
+        ctx.restore();
+      }
+
+      // CÔTÉ DROIT : liasse de billets, cendrier marbre + cigare fumant, briquet en or & cartes à jouer
+      if (W > 420) {
+        const rightPropX = W * 0.84;
+        const rightPropY = H * 0.52;
+        ctx.save();
+        ctx.translate(rightPropX, rightPropY);
+        ctx.scale(propScale, propScale);
+
+        // Liasse de billets maintenue par un bandeau doré en haut à droite
+        ctx.save();
+        ctx.translate(12, -82);
+        ctx.rotate(0.22);
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+        ctx.fillRect(-34, -14, 72, 34);
+        ctx.fillStyle = '#14532d';
+        ctx.fillRect(-36, -15, 72, 32);
+        ctx.fillStyle = '#166534';
+        ctx.fillRect(-36, -20, 72, 30);
+        ctx.strokeStyle = '#86efac';
+        ctx.lineWidth = 1.2;
+        ctx.strokeRect(-31, -16, 62, 22);
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillRect(-7, -20, 14, 36);
+        ctx.fillStyle = '#052e16';
+        ctx.font = '800 10px Montserrat, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('100$', -20, -2);
+        ctx.fillText('100$', 20, -2);
+        ctx.restore();
+
+        // Cendrier en marbre noir cerclé d'or + cigare cubain fumant
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.58)';
+        ctx.beginPath();
+        ctx.ellipse(5, 9, 44, 24, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#150e1a';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 42, 22, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#0b0610';
+        ctx.beginPath();
+        ctx.ellipse(0, 1, 30, 15, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(251, 191, 36, 0.48)';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 42, 22, 0, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Cigare cubain avec bague dorée, cendre & braise vive
+        ctx.strokeStyle = '#5c2d14';
+        ctx.lineWidth = 8.5;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-36, -13);
+        ctx.lineTo(22, 8);
+        ctx.stroke();
+        // Bague rouge et or du cigare
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 9;
+        ctx.beginPath();
+        ctx.moveTo(4, 1.5);
+        ctx.lineTo(10, 3.8);
+        ctx.stroke();
+        // Pointe de cendre + braise
+        ctx.fillStyle = '#94a3b8';
+        ctx.beginPath();
+        ctx.arc(-36, -13, 4.2, 0, Math.PI * 2);
+        ctx.fill();
+        const ember4 = 0.65 + 0.35 * Math.sin(time * 5.4);
+        ctx.save();
+        ctx.fillStyle = `rgba(255, 115, 35, ${ember4})`;
+        ctx.shadowColor = '#f97316';
+        ctx.shadowBlur = 16 * ember4;
+        ctx.beginPath();
+        ctx.arc(-39, -14, 3.8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // Fine volute de fumée montant du cigare
+        ctx.strokeStyle = 'rgba(226, 232, 240, 0.22)';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(-39, -18);
+        ctx.bezierCurveTo(
+          -48 + Math.sin(time * 2) * 8, -42,
+          -28 + Math.cos(time * 1.7) * 8, -68,
+          -40 + Math.sin(time * 1.4) * 10, -96
+        );
+        ctx.stroke();
+
+        // Briquet en or brossé posé juste à droite du cendrier
+        ctx.save();
+        ctx.translate(54, -14);
+        ctx.rotate(0.26);
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+        ctx.fillRect(-10, -14, 24, 32);
+        const zippoGrad = ctx.createLinearGradient(-12, -16, 12, 16);
+        zippoGrad.addColorStop(0, '#fef08a');
+        zippoGrad.addColorStop(0.5, '#d97706');
+        zippoGrad.addColorStop(1, '#78350f');
+        ctx.fillStyle = zippoGrad;
+        ctx.beginPath();
+        ctx.roundRect(-12, -16, 24, 32, 3);
+        ctx.fill();
+        ctx.strokeStyle = '#451a03';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(-12, -4);
+        ctx.lineTo(12, -4);
+        ctx.stroke();
+        ctx.restore();
+
+        // Cartes à jouer détaillées (A♠ & K♥) au premier plan droit
+        const c4x = -24;
+        const c4y = 64;
+        ctx.save();
+        ctx.translate(c4x, c4y);
+        ctx.rotate(-0.24);
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+        ctx.fillRect(-22, -14, 48, 34);
+        ctx.fillStyle = '#f8fafc';
+        ctx.beginPath();
+        ctx.roundRect(-24, -17, 48, 34, 4.5);
+        ctx.fill();
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.fillStyle = '#0f172a';
+        ctx.font = '800 13px Montserrat, sans-serif';
+        ctx.fillText('A♠', -18, -2);
+        ctx.font = '800 16px Montserrat, sans-serif';
+        ctx.fillText('♠', 4, 9);
+        ctx.restore();
+
+        ctx.save();
+        ctx.translate(c4x + 28, c4y + 12);
+        ctx.rotate(0.18);
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+        ctx.fillRect(-22, -14, 48, 34);
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.roundRect(-24, -17, 48, 34, 4.5);
+        ctx.fill();
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.fillStyle = '#e11d48';
+        ctx.font = '800 13px Montserrat, sans-serif';
+        ctx.fillText('K♥', -18, -2);
+        ctx.font = '800 16px Montserrat, sans-serif';
+        ctx.fillText('♥', 4, 9);
+        ctx.restore();
+
+        ctx.restore();
+      }
+
+      // 3. Synchronisation exacte de la poussée : la main pousse l'amas, marque une pause, puis se retire
+      const pushPhase = easeOutCubic(clamp01(p / 0.44));
+      const retractPhase = easeInOutCubic(clamp01((p - 0.54) / 0.34));
+      const coinScale = Math.min(1.2, Math.max(0.72, Math.min(W, H) / 680));
+
+      const clusterBackY = H * lerp(0.32, 0.58, pushPhase);
+      const sortedCoins = tableCoins.slice().sort((a, b) => a.endY - b.endY);
+
+      // Grande lueur dorée unifiée sous tout l'amas de pièces
+      const clusterCenterY = H * lerp(0.35, 0.625, pushPhase);
+      const clusterHalo = ctx.createRadialGradient(W * 0.5, clusterCenterY, 12, W * 0.5, clusterCenterY, 145 * coinScale);
+      clusterHalo.addColorStop(0, 'rgba(251, 191, 36, 0.34)');
+      clusterHalo.addColorStop(0.55, 'rgba(217, 119, 6, 0.14)');
+      clusterHalo.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = clusterHalo;
+      ctx.beginPath();
+      ctx.ellipse(W * 0.5, clusterCenterY + 12, 145 * coinScale, 66 * coinScale, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 4. Main anatomique de Don Crousty (en contact exact derrière l'amas, puis retrait fluide)
+      const handScale = Math.min(1.18, Math.max(0.72, W / 980));
+      const handAnchorX = W * 0.5 + lerp(14, 0, pushPhase) + retractPhase * 34;
+      const handAnchorY = clusterBackY - 24 * coinScale - retractPhase * (H * 0.36);
+      const handLift = retractPhase * 18;
+
+      ctx.save();
+      ctx.translate(handAnchorX, handAnchorY);
+      ctx.scale(handScale, handScale);
+      ctx.rotate(lerp(-0.07, -0.02, pushPhase) + retractPhase * 0.08);
+
+      // Ombre portée douce de la main sur le bois verni
+      ctx.fillStyle = `rgba(0, 0, 0, ${0.46 * (1 - retractPhase * 0.55)})`;
+      ctx.beginPath();
+      ctx.ellipse(10 + handLift * 0.6, 8 + handLift * 0.9, 58, 34, -0.08, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Avant-bras & manche du costume à fines rayures
+      const sleeveGrad = ctx.createLinearGradient(-46, -240, 48, -70);
+      sleeveGrad.addColorStop(0, '#181e30');
+      sleeveGrad.addColorStop(0.55, '#0d111e');
+      sleeveGrad.addColorStop(1, '#060810');
+      ctx.fillStyle = sleeveGrad;
+      ctx.beginPath();
+      ctx.moveTo(-42, -310);
+      ctx.lineTo(54, -310);
+      ctx.lineTo(44, -84);
+      ctx.lineTo(-42, -84);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.save();
+      ctx.clip();
+      ctx.strokeStyle = 'rgba(226, 232, 240, 0.12)';
+      ctx.lineWidth = 1.2;
+      for (let sx = -36; sx <= 48; sx += 11) {
+        ctx.beginPath();
+        ctx.moveTo(sx, -310);
+        ctx.lineTo(sx - 4, -80);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Manchette blanche immaculée + bouton de manchette en or
+      const cuffGrad = ctx.createLinearGradient(-40, -88, 42, -68);
+      cuffGrad.addColorStop(0, '#e2e8f0');
+      cuffGrad.addColorStop(0.45, '#ffffff');
+      cuffGrad.addColorStop(1, '#cbd5e1');
+      ctx.fillStyle = cuffGrad;
+      ctx.beginPath();
+      ctx.roundRect(-41, -88, 83, 21, 5);
+      ctx.fill();
+
+      ctx.fillStyle = '#fbbf24';
+      ctx.beginPath();
+      ctx.arc(32, -77, 4.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fef9c3';
+      ctx.beginPath();
+      ctx.arc(31, -78, 1.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Montre de luxe en or massif au poignet
+      const watchBand = ctx.createLinearGradient(-40, -68, 40, -68);
+      watchBand.addColorStop(0, '#92400e');
+      watchBand.addColorStop(0.28, '#fde047');
+      watchBand.addColorStop(0.52, '#ffffff');
+      watchBand.addColorStop(0.78, '#d97706');
+      watchBand.addColorStop(1, '#78350f');
+      ctx.fillStyle = watchBand;
+      ctx.beginPath();
+      ctx.roundRect(-39, -69, 78, 13, 5);
+      ctx.fill();
+
+      ctx.fillStyle = '#fbbf24';
+      ctx.beginPath();
+      ctx.ellipse(2, -62.5, 16, 8.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath();
+      ctx.ellipse(2, -62.5, 12.5, 6.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Aiguilles et reflets du cadran de la montre
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(2, -62.5);
+      ctx.lineTo(7, -64.5);
+      ctx.moveTo(2, -62.5);
+      ctx.lineTo(-2, -60);
+      ctx.stroke();
+      ctx.fillStyle = '#fbbf24';
+      ctx.fillRect(18, -64.2, 3, 3.4);
+
+      // Dos de la main en silhouette anatomique souple avec modelé de lumière chaude
+      const handSkin = ctx.createRadialGradient(-8, -32, 6, 0, -24, 54);
+      handSkin.addColorStop(0, '#edc09c');
+      handSkin.addColorStop(0.55, '#c88f68');
+      handSkin.addColorStop(1, '#844e31');
+      ctx.fillStyle = handSkin;
+      ctx.beginPath();
+      ctx.moveTo(-34, -57);
+      ctx.bezierCurveTo(-44, -44, -46, -24, -41, -10);
+      ctx.quadraticCurveTo(-35, 4, -18, 7);
+      ctx.lineTo(24, 5);
+      ctx.quadraticCurveTo(42, 1, 41, -18);
+      ctx.bezierCurveTo(40, -34, 37, -48, 32, -57);
+      ctx.closePath();
+      ctx.fill();
+
+      // Légères lignes de tendons sur le dos de la main pour le réalisme
+      ctx.strokeStyle = 'rgba(255, 224, 198, 0.22)';
+      ctx.lineWidth = 1.4;
+      [-20, -6, 9, 22].forEach((tx) => {
+        ctx.beginPath();
+        ctx.moveTo(tx * 0.65, -48);
+        ctx.lineTo(tx, -10);
+        ctx.stroke();
+      });
+
+      // Pouce naturel articulé replié sur le côté gauche avec ongle discret
+      const thumbGrad = ctx.createLinearGradient(-52, -26, -32, 4);
+      thumbGrad.addColorStop(0, '#d89f78');
+      thumbGrad.addColorStop(1, '#9d6443');
+      ctx.fillStyle = thumbGrad;
+      ctx.beginPath();
+      ctx.moveTo(-38, -32);
+      ctx.bezierCurveTo(-53, -24, -56, -8, -48, 2);
+      ctx.quadraticCurveTo(-42, 9, -31, 3);
+      ctx.quadraticCurveTo(-30, -12, -35, -26);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = 'rgba(248, 224, 210, 0.36)';
+      ctx.beginPath();
+      ctx.ellipse(-45, 0, 3.2, 4.4, -0.4, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 4 doigts fuselés et légèrement courbés avec phalanges, ombres de contact & ongles
+      const fingers = [
+        { x: -24, y: 0,  w: 13.8, len: 23, ang:  0.07, top: '#dfa781', bot: '#9e6544' },
+        { x: -8,  y: 2,  w: 14.2, len: 26, ang:  0.02, top: '#e7b28d', bot: '#a86e4c' },
+        { x: 9,   y: 1,  w: 13.6, len: 24, ang: -0.04, top: '#d89f78', bot: '#99603f' },
+        { x: 25,  y: -3, w: 12.0, len: 19, ang: -0.10, top: '#c48b66', bot: '#854e31' }
+      ];
+      fingers.forEach((f) => {
+        ctx.save();
+        ctx.translate(f.x, f.y);
+        ctx.rotate(f.ang);
+
+        // Petite ombre de contact sous le bout du doigt
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.32)';
+        ctx.beginPath();
+        ctx.ellipse(0, f.len + 1, f.w * 0.42, 3.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        const fGrad = ctx.createLinearGradient(-f.w * 0.5, 0, f.w * 0.5, f.len);
+        fGrad.addColorStop(0, f.top);
+        fGrad.addColorStop(1, f.bot);
+        ctx.fillStyle = fGrad;
+        ctx.beginPath();
+        ctx.moveTo(-f.w * 0.5, -6);
+        ctx.lineTo(f.w * 0.5, -6);
+        ctx.quadraticCurveTo(f.w * 0.46, f.len * 0.72, f.w * 0.32, f.len - 4);
+        ctx.quadraticCurveTo(0, f.len + 2.5, -f.w * 0.32, f.len - 4);
+        ctx.quadraticCurveTo(-f.w * 0.46, f.len * 0.72, -f.w * 0.5, -6);
+        ctx.closePath();
+        ctx.fill();
+
+        // Plis de phalanges subtils
+        ctx.strokeStyle = 'rgba(72, 34, 16, 0.32)';
+        ctx.lineWidth = 1;
+        [0.34, 0.62].forEach((kr) => {
+          ctx.beginPath();
+          ctx.moveTo(-f.w * 0.3, f.len * kr);
+          ctx.quadraticCurveTo(0, f.len * kr + 1.2, f.w * 0.3, f.len * kr);
+          ctx.stroke();
+        });
+
+        // Ongle naturel
+        ctx.fillStyle = 'rgba(248, 224, 210, 0.48)';
+        ctx.beginPath();
+        ctx.ellipse(0, f.len - 4.5, f.w * 0.25, 3.4, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      });
+
+      // Ombres douces des articulations sur le dos de la main
+      ctx.fillStyle = 'rgba(92, 46, 22, 0.18)';
+      [-23, -7, 9, 24].forEach((kx) => {
+        ctx.beginPath();
+        ctx.ellipse(kx, -7, 6.2, 3.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      // Chevalière en or massif sertie d'un onyx sombre sur l'annulaire
+      ctx.save();
+      ctx.fillStyle = '#fde047';
+      ctx.shadowColor = '#fbbf24';
+      ctx.shadowBlur = 14;
+      ctx.beginPath();
+      ctx.ellipse(9, 7, 7.6, 5, -0.04, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#1e1b2e';
+      ctx.beginPath();
+      ctx.ellipse(9, 7, 4.4, 2.7, -0.04, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(7.2, 5.6, 1.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      ctx.restore();
+
+      // 5. Rendu de l'amas regroupé de pièces d'or par-dessus le bout des doigts
+      sortedCoins.forEach((item, idx) => {
+        const localPush = easeOutCubic(clamp01((p - item.lag * 0.4) / 0.44));
+        const cx = W * lerp(item.startX, item.endX, localPush);
+        const cy = H * lerp(item.startY, item.endY, localPush);
+        const r = item.r * coinScale * lerp(0.86, 1.08, localPush);
+
+        if (item.type === 'stack') {
+          const momentumShift = (1 - localPush) * 3.2;
+          for (let k = 0; k < item.count; k++) {
+            const jitterX = Math.sin(k * 2.3 + idx) * 1.1;
+            const lagY = -k * (r * 0.21) - k * momentumShift * 0.12;
+            drawGoldCoin3D(cx + jitterX, cy + lagY, r, time, idx + k * 0.45, k === 0);
+          }
+        } else {
+          drawGoldCoin3D(cx, cy, r, time, idx * 1.2, true);
+        }
+      });
+
+      // 6. Étincelles dorées montantes autour du tas de pièces
+      goldSparks.forEach((sp) => {
+        const lift = ((time * 28 * sp.speed + sp.yOff) % 110);
+        const sx = W * 0.5 + Math.cos(sp.angle + time * 0.4) * sp.dist * coinScale;
+        const sy = clusterCenterY - lift;
+        const alpha = Math.sin((lift / 110) * Math.PI) * 0.75 * pushPhase;
+        if (alpha > 0.02) {
+          ctx.save();
+          ctx.fillStyle = `rgba(254, 240, 138, ${alpha})`;
+          ctx.shadowColor = '#fbbf24';
+          ctx.shadowBlur = 10;
+          ctx.beginPath();
+          ctx.arc(sx, sy, sp.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      });
+    }
+
+    // =========================================================
+    // 7. TIMELINE NARRATIVE (24 SECONDES, 4 PLANS SANS CHAPITRES)
+    // =========================================================
+    const TOTAL_DURATION = 24000;
+    const scriptBeats = [
+      {
+        start: 0.4, end: 5.5,
+        hud: 'OCEAN DRIVE • 23H42',
+        speaker: '',
+        html: '23h42. La pluie s’abat sur Vice City quand ton taxi s’arrête au bord du trottoir...'
+      },
+      {
+        start: 6.3, end: 11.4,
+        hud: 'OCEAN DRIVE • 23H44',
+        speaker: '',
+        html: 'Tu erres sous l’averse… jusqu’à tomber devant un Crousty encore ouvert.'
+      },
+      {
+        start: 12.3, end: 17.6,
+        hud: 'ARRIÈRE-SALLE DU CROUSTY',
+        speaker: 'DON CROUSTY',
+        html: `« Entre, ${highlightedPseudo}. T’as l’air de chercher du boulot… Travaille pour moi, et cette ville est à nous. »`
+      },
+      {
+        start: 18.4, end: 9999,
+        hud: 'LE PACTE',
+        speaker: 'DON CROUSTY',
+        html: `« Tiens ${highlightedPseudo}, prends ces <span class="text-[#fbbf24] font-bold">${targetCoins} pièces</span> pour commencer. Ne me déçois pas. »`
+      }
+    ];
+
+    let startTime = 0;
+    let rafId = null;
+    let finished = false;
+    let lastBeatIdx = -1;
+
+    function updateNarrative(elapsedSec) {
+      let currentIdx = -1;
+      for (let i = 0; i < scriptBeats.length; i++) {
+        if (elapsedSec >= scriptBeats[i].start && elapsedSec <= scriptBeats[i].end) {
+          currentIdx = i;
+          break;
+        }
+      }
+
+      if (currentIdx !== lastBeatIdx) {
+        lastBeatIdx = currentIdx;
+        if (currentIdx === -1) {
+          subtitleBox.classList.add('opacity-0', 'translate-y-2');
+        } else {
+          const beat = scriptBeats[currentIdx];
+          timestampHud.textContent = beat.hud;
+          if (beat.speaker) {
+            subtitleSpeaker.textContent = beat.speaker;
+            subtitleSpeaker.classList.remove('hidden');
+          } else {
+            subtitleSpeaker.classList.add('hidden');
+          }
+          subtitleText.innerHTML = beat.html;
+          subtitleBox.classList.remove('opacity-0', 'translate-y-2');
+        }
+      }
+
+      // Affichage et incrémentation du compteur +100 Pièces puis bouton "Accepter l'argent"
+      if (elapsedSec >= 19.3) {
+        coinsAward.classList.remove('opacity-0', 'translate-y-4');
+        const countP = easeOutCubic(clamp01((elapsedSec - 19.3) / 2.0));
+        coinsCounter.textContent = `+${Math.round(countP * targetCoins)}`;
+
+        if (elapsedSec >= 20.8) {
+          acceptMoneyBtn.classList.remove('opacity-0', 'translate-y-3', 'pointer-events-none');
+          acceptMoneyBtn.classList.add('pointer-events-auto');
+        } else {
+          acceptMoneyBtn.classList.add('opacity-0', 'translate-y-3', 'pointer-events-none');
+          acceptMoneyBtn.classList.remove('pointer-events-auto');
+        }
+      } else {
+        coinsAward.classList.add('opacity-0', 'translate-y-4');
+        acceptMoneyBtn.classList.add('opacity-0', 'translate-y-3', 'pointer-events-none');
+        acceptMoneyBtn.classList.remove('pointer-events-auto');
+        coinsCounter.textContent = '+0';
+      }
+
+      // Légers fondus au noir aux coupures de plan (6s, 12s, 18s)
+      const nearCut =
+        Math.abs(elapsedSec - 6) < 0.25 ||
+        Math.abs(elapsedSec - 12) < 0.25 ||
+        Math.abs(elapsedSec - 18) < 0.25;
+      sceneFade.style.opacity = nearCut ? '0.88' : '0';
+    }
+
+    function renderLoop(now) {
+      if (finished) return;
+      const elapsed = now - startTime;
+      const elapsedSec = elapsed / 1000;
+      const time = now * 0.001;
+      const totalProgress = clamp01(elapsed / TOTAL_DURATION);
+
+      progressEl.style.width = `${totalProgress * 100}%`;
+      updateNarrative(elapsedSec);
+
+      ctx.clearRect(0, 0, W, H);
+
+      if (elapsedSec < 6) {
+        drawScene1Taxi(clamp01(elapsedSec / 6), time);
+      } else if (elapsedSec < 12) {
+        drawScene2CroustyShop(clamp01((elapsedSec - 6) / 6), time);
+      } else if (elapsedSec < 18) {
+        drawScene3DonCrousty(clamp01((elapsedSec - 12) / 6), time);
+      } else {
+        // Maintien vivant sur le Plan 4 (pièces scintillantes) en attendant le clic sur "Accepter l'argent"
+        drawScene4CoinsPush(clamp01((elapsedSec - 18) / 6), time);
+      }
+
+      rafId = requestAnimationFrame(renderLoop);
+    }
+
+    async function redirectToHub() {
+      const targetFile = 'hub.html';
+      try {
+        if (window.location.protocol === 'file:') {
+          window.location.href = targetFile;
+          return;
+        }
+        if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
+          const response = await fetch(targetFile, { method: 'HEAD' });
+          if (response.ok) {
+            window.location.href = targetFile;
+            return;
+          }
+        }
+      } catch (e) {}
+
+      endFlash.style.opacity = '0';
+      fallbackHub.classList.add('active');
+    }
+
+    function finishCinematic() {
+      if (finished) return;
+      finished = true;
+      if (rafId) cancelAnimationFrame(rafId);
+      progressEl.style.width = '100%';
+      endFlash.style.opacity = '0.95';
+      setTimeout(() => {
+        redirectToHub();
+      }, 520);
+    }
+
+    function skipCinematic() {
+      finishCinematic();
+    }
+
+    function acceptMoneyAndEnterHub() {
+      finishCinematic();
+    }
+
+    function replayCinematic() {
+      fallbackHub.classList.remove('active');
+      endFlash.style.opacity = '0';
+      sceneFade.style.opacity = '0';
+      acceptMoneyBtn.classList.add('opacity-0', 'translate-y-3', 'pointer-events-none');
+      acceptMoneyBtn.classList.remove('pointer-events-auto');
+      finished = false;
+      lastBeatIdx = -1;
+      startTime = performance.now();
+      rafId = requestAnimationFrame(renderLoop);
+    }
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') skipCinematic();
+    });
+
+    window.onload = function () {
+      resizeCanvas();
+      startTime = performance.now();
+      rafId = requestAnimationFrame(renderLoop);
+    };
+  </script>
+</body>
+</html>

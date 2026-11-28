@@ -8,8 +8,6 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Montserrat:wght@500;600;700;800&family=Yellowtail&display=swap" rel="stylesheet">
   <script src="https://cdn.tailwindcss.com"></script>
-  <!-- SDK officiel Google Identity Services pour ouvrir la fenêtre de choix de compte Google -->
-  <script src="https://accounts.google.com/gsi/client" async defer></script>
   <style>
     :root {
       --bg-twilight: #06010f;
@@ -163,37 +161,6 @@
       border-color: #00f0ff;
       color: #ffffff;
       box-shadow: 0 0 18px rgba(0, 240, 255, 0.3);
-    }
-
-    /* Bouton Gmail */
-    .btn-gmail {
-      background: rgba(255, 255, 255, 0.96);
-      color: #0f172a;
-      transition: transform 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
-    }
-
-    .btn-gmail:hover {
-      background: #ffffff;
-      transform: translateY(-1px);
-      box-shadow: 0 0 22px rgba(255, 255, 255, 0.28);
-    }
-
-    /* Modale de connexion Gmail */
-    #gmail-modal {
-      position: fixed;
-      inset: 0;
-      z-index: 45;
-      background: rgba(4, 1, 10, 0.82);
-      backdrop-filter: blur(8px);
-      -webkit-backdrop-filter: blur(8px);
-      opacity: 0;
-      pointer-events: none;
-      transition: opacity 0.25s ease;
-    }
-
-    #gmail-modal.active {
-      opacity: 1;
-      pointer-events: auto;
     }
 
     /* Animation d'entrée fluide */
@@ -455,19 +422,8 @@
         </div>
       </form>
 
-      <!-- Séparateur + Connexion Gmail + Mode Invité sans bonus -->
+      <!-- Séparateur + Mode Invité sans bonus -->
       <div class="mt-6 pt-5 border-t border-white/10 flex flex-col items-center gap-3">
-        <button
-          type="button"
-          onclick="startGmailAuth()"
-          class="btn-gmail w-full py-3 px-4 rounded-2xl flex items-center justify-center gap-3 text-xs sm:text-sm font-bold tracking-[0.04em] cursor-pointer"
-        >
-          <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
-            <path fill="#EA4335" d="M24 5.457v13.909c0 .904-.732 1.636-1.636 1.636h-3.819V11.73L12 16.64l-6.545-4.91v9.273H1.636A1.636 1.636 0 0 1 0 19.366V5.457c0-2.023 2.309-3.178 3.927-1.964L5.455 4.64 12 9.548l6.545-4.91 1.528-1.145C21.69 2.28 24 3.434 24 5.457z"/>
-          </svg>
-          <span>Continuer avec Gmail</span>
-        </button>
-
         <button
           type="button"
           onclick="loginAsGuest()"
@@ -480,68 +436,7 @@
   </main>
 
   <!-- =========================================================
-       MODALE DE CONNEXION PAR GMAIL (SÉLECTEUR + CONFIG OAUTH)
-       ========================================================= -->
-  <div id="gmail-modal" class="flex items-center justify-center p-4" onclick="if(event.target === this) closeGmailModal()">
-    <div class="vice-card w-full max-w-sm rounded-3xl p-6 sm:p-7 relative overflow-hidden">
-      <div class="absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-[#EA4335] via-[#FBBC05] to-[#34A853]"></div>
-
-      <button
-        type="button"
-        onclick="closeGmailModal()"
-        aria-label="Fermer"
-        class="absolute top-4 right-4 w-8 h-8 rounded-full bg-white/5 hover:bg-white/15 text-slate-300 hover:text-white flex items-center justify-center text-sm cursor-pointer transition-colors"
-      >
-        ✕
-      </button>
-
-      <div class="flex flex-col items-center text-center mb-4">
-        <div class="w-12 h-12 rounded-2xl bg-white flex items-center justify-center mb-3 shadow-lg">
-          <svg class="w-7 h-7" viewBox="0 0 24 24" aria-hidden="true">
-            <path fill="#EA4335" d="M24 5.457v13.909c0 .904-.732 1.636-1.636 1.636h-3.819V11.73L12 16.64l-6.545-4.91v9.273H1.636A1.636 1.636 0 0 1 0 19.366V5.457c0-2.023 2.309-3.178 3.927-1.964L5.455 4.64 12 9.548l6.545-4.91 1.528-1.145C21.69 2.28 24 3.434 24 5.457z"/>
-          </svg>
-        </div>
-        <h3 class="font-gta text-2xl sm:text-3xl tracking-[0.1em] text-white">
-          CHOISIR UN COMPTE GMAIL
-        </h3>
-        <p id="gmail-subtitle" class="text-xs text-slate-400 mt-1">
-          Sélectionne ton adresse <span class="text-slate-200 font-semibold">@gmail.com</span> ou clique dans le champ pour voir les emails du navigateur.
-        </p>
-      </div>
-
-      <div id="gmail-error" class="hidden mb-4 px-3.5 py-2.5 rounded-xl bg-red-500/15 border border-red-500/40 text-red-200 text-xs font-semibold"></div>
-
-      <!-- Liste des comptes Gmail déjà utilisés sur ce navigateur -->
-      <div id="saved-gmail-list" class="hidden space-y-2 mb-4 max-h-40 overflow-y-auto pr-1"></div>
-
-      <form onsubmit="handleGmailLogin(event)" class="space-y-3.5">
-        <div>
-          <label for="gmail-email" class="block text-[11px] font-bold uppercase tracking-[0.16em] text-slate-300 mb-1.5">
-            Utiliser une adresse Gmail
-          </label>
-          <input
-            id="gmail-email"
-            name="email"
-            type="email"
-            autocomplete="email"
-            placeholder="exemple@gmail.com"
-            required
-            class="vice-input w-full px-4 py-3 rounded-2xl text-sm font-medium placeholder:text-slate-500"
-          />
-        </div>
-
-        <button
-          type="submit"
-          class="btn-gmail w-full py-3 rounded-2xl font-bold text-sm tracking-[0.04em] cursor-pointer"
-        >
-          Valider avec Gmail
-        </button>
-      </form>
-    </div>
-  </div>
-
-  <!-- =========================================================
-       ÉCRAN DE VALIDATION & REDIRECTION VERS HUB.HTML
+       ÉCRAN DE VALIDATION & REDIRECTION (CINEMATIC.HTML / HUB.HTML)
        ========================================================= -->
   <div id="access-overlay" class="flex items-center justify-center p-6">
     <div class="vice-card w-full max-w-md rounded-3xl p-8 text-center relative overflow-hidden">
@@ -558,9 +453,9 @@
         Solde : 100 Jetons Crousty
       </p>
 
-      <!-- Barre de chargement vers le Hub -->
+      <!-- Barre de chargement vers la destination -->
       <div id="overlay-loading" class="space-y-3">
-        <p class="text-xs uppercase tracking-[0.18em] text-slate-300">
+        <p id="overlay-loading-text" class="text-xs uppercase tracking-[0.18em] text-slate-300">
           Chargement du Hub...
         </p>
         <div class="w-full h-3 rounded-full bg-[#06010f] border border-white/15 overflow-hidden p-[2px]">
@@ -568,13 +463,13 @@
         </div>
       </div>
 
-      <!-- Repli propre si hub.html n'est pas encore présent -->
+      <!-- Repli propre si le fichier cible n'est pas encore présent -->
       <div id="overlay-fallback" class="hidden space-y-4">
-        <p class="text-xs text-slate-300 leading-relaxed">
+        <p id="overlay-fallback-text" class="text-xs text-slate-300 leading-relaxed">
           Session enregistrée ! Place <code class="text-[#00f0ff] font-semibold">hub.html</code> dans le même dossier pour y accéder automatiquement.
         </p>
         <div class="flex flex-wrap items-center justify-center gap-3">
-          <a href="hub.html" class="px-6 py-2.5 rounded-full bg-[#ff1e7a] hover:bg-[#ff3b8d] text-white font-gta text-xl tracking-[0.18em] uppercase transition-all">
+          <a id="overlay-fallback-link" href="hub.html" class="px-6 py-2.5 rounded-full bg-[#ff1e7a] hover:bg-[#ff3b8d] text-white font-gta text-xl tracking-[0.18em] uppercase transition-all">
             Ouvrir hub.html
           </a>
           <button
@@ -605,185 +500,37 @@
       }
     }
 
-    // =========================================================
-    // CONNEXION PAR GMAIL (GOOGLE OAUTH POPUP + SÉLECTEUR)
-    // =========================================================
-    const DEFAULT_GOOGLE_CLIENT_ID = '125642387616-fu8akh91hcp64asku57cfif5gmpvrr9d.apps.googleusercontent.com';
-    let googleTokenClient = null;
-
-    // Déclenche automatiquement la vraie fenêtre Google du navigateur
-    function startGmailAuth() {
-      const clientId = DEFAULT_GOOGLE_CLIENT_ID.trim();
-      const canUseGooglePopup =
-        clientId &&
-        (window.location.protocol === 'https:' || window.location.protocol === 'http:') &&
-        typeof window.google !== 'undefined' &&
-        window.google.accounts &&
-        window.google.accounts.oauth2;
-
-      if (canUseGooglePopup) {
-        try {
-          googleTokenClient = window.google.accounts.oauth2.initTokenClient({
-            client_id: clientId,
-            scope: 'openid email profile',
-            prompt: 'select_account',
-            callback: async (tokenResponse) => {
-              if (!tokenResponse || !tokenResponse.access_token) {
-                openGmailModal('Connexion Google annulée ou refusée.');
-                return;
-              }
-              try {
-                const res = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
-                  headers: { Authorization: `Bearer ${tokenResponse.access_token}` }
-                });
-                const profile = await res.json();
-                if (profile && profile.email) {
-                  completeGmailSession(profile.email, profile.given_name || profile.name);
-                } else {
-                  openGmailModal('Impossible de récupérer ton adresse Gmail.');
-                }
-              } catch (err) {
-                openGmailModal('Erreur réseau lors de la récupération du profil Google.');
-              }
-            }
-          });
-          // Ouvre directement la fenêtre popup Google "Choisir un compte"
-          googleTokenClient.requestAccessToken({ prompt: 'select_account' });
-          return;
-        } catch (err) {
-          openGmailModal('Origine non autorisée ou erreur de connexion Google.');
-          return;
-        }
-      }
-
-      // Repli immédiat si le fichier est ouvert hors ligne (file://) ou si le SDK Google ne charge pas
-      openGmailModal();
-    }
-
-    function openGmailModal(errorText = '') {
-      const modal = document.getElementById('gmail-modal');
-      const errBox = document.getElementById('gmail-error');
-      const input = document.getElementById('gmail-email');
-
-      if (errorText) {
-        errBox.textContent = errorText;
-        errBox.classList.remove('hidden');
-      } else {
-        errBox.classList.add('hidden');
-      }
-
-      input.value = '';
-      renderSavedGmailAccounts();
-      modal.classList.add('active');
-      setTimeout(() => input.focus(), 120);
-    }
-
-    function closeGmailModal() {
-      document.getElementById('gmail-modal').classList.remove('active');
-    }
-
-    // Affiche les comptes Gmail déjà enregistrés pour une connexion en 1 clic
-    function renderSavedGmailAccounts() {
-      const listEl = document.getElementById('saved-gmail-list');
-      const accounts = getAccounts();
-      const gmailUsers = Object.values(accounts).filter((u) => u && u.provider === 'gmail' && u.email);
-
-      if (gmailUsers.length === 0) {
-        listEl.classList.add('hidden');
-        listEl.innerHTML = '';
-        return;
-      }
-
-      listEl.classList.remove('hidden');
-      listEl.innerHTML = '';
-      gmailUsers.forEach((u) => {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'w-full flex items-center gap-3 p-2.5 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/10 hover:border-[#00f0ff]/60 text-left transition-all cursor-pointer';
-        btn.onclick = () => completeGmailSession(u.email, u.username);
-
-        const badge = document.createElement('div');
-        badge.className = 'w-9 h-9 rounded-full bg-gradient-to-tr from-[#ff1e7a] to-[#00f0ff] flex items-center justify-center font-gta text-lg text-white shrink-0';
-        badge.textContent = (u.username || u.email).charAt(0).toUpperCase();
-
-        const info = document.createElement('div');
-        info.className = 'min-w-0 flex-1';
-        info.innerHTML = `<div class="text-xs font-bold text-white truncate">${u.username}</div><div class="text-[11px] text-slate-400 truncate">${u.email}</div>`;
-
-        btn.appendChild(badge);
-        btn.appendChild(info);
-        listEl.appendChild(btn);
-      });
-    }
-
-    function completeGmailSession(emailRaw, customName = '') {
-      const email = emailRaw.trim().toLowerCase();
-      const accounts = getAccounts();
-      const key = `gmail:${email}`;
-      let user = accounts[key];
-
-      if (!user) {
-        const displayName = (customName || email.split('@')[0]).trim().slice(0, 18);
-        user = {
-          username: displayName,
-          email: email,
-          balance: 100,
-          provider: 'gmail',
-          createdAt: new Date().toISOString()
-        };
-        accounts[key] = user;
-        saveAccounts(accounts);
-      }
-
-      saveSession({
-        username: user.username,
-        email: user.email,
-        balance: user.balance,
-        provider: 'gmail',
-        isGuest: false
-      });
-
-      closeGmailModal();
-      launchHubTransition(user);
-    }
-
-    function handleGmailLogin(event) {
-      event.preventDefault();
-      const emailInput = document.getElementById('gmail-email');
-      const errBox = document.getElementById('gmail-error');
-      const email = emailInput.value.trim().toLowerCase();
-
-      if (!email.endsWith('@gmail.com') || email.length <= 10) {
-        errBox.textContent = 'Merci de saisir une adresse @gmail.com valide.';
-        errBox.classList.remove('hidden');
-        return;
-      }
-
-      errBox.classList.add('hidden');
-      completeGmailSession(email);
-    }
-
     function saveAccounts(accounts) {
       try {
         localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(accounts));
       } catch (e) {
-        // Ignorer si le stockage est bloqué
+        // Ignorer si le stockage local est bloqué
       }
     }
 
-    function saveSession(userObj) {
+    function saveSession(session, remember = true) {
       try {
-        localStorage.setItem(SESSION_KEY, JSON.stringify(userObj));
+        const payload = JSON.stringify(session);
+        if (remember) {
+          localStorage.setItem(SESSION_KEY, payload);
+        } else {
+          sessionStorage.setItem(SESSION_KEY, payload);
+          localStorage.removeItem(SESSION_KEY);
+        }
       } catch (e) {
-        // Ignorer si le stockage est bloqué
+        // Ignorer si le stockage est indisponible
       }
     }
 
-    // Affichage des messages d'erreur / succès dans la carte
-    function showMessage(text, type = 'error') {
+    function showAuthMessage(message, type = 'error') {
       const box = document.getElementById('auth-message');
-      box.textContent = text;
-      box.classList.remove('hidden', 'bg-red-500/15', 'border-red-500/40', 'text-red-200', 'bg-emerald-500/15', 'border-emerald-500/40', 'text-emerald-200');
+      if (!box) return;
+      box.textContent = message;
+      box.classList.remove(
+        'hidden',
+        'bg-red-500/15', 'border-red-500/40', 'text-red-200',
+        'bg-emerald-500/15', 'border-emerald-500/40', 'text-emerald-200'
+      );
       if (type === 'success') {
         box.classList.add('bg-emerald-500/15', 'border-emerald-500/40', 'text-emerald-200');
       } else {
@@ -791,117 +538,108 @@
       }
     }
 
-    function hideMessage() {
-      document.getElementById('auth-message').classList.add('hidden');
+    function clearAuthMessage() {
+      const box = document.getElementById('auth-message');
+      if (box) box.classList.add('hidden');
     }
 
-    // Bascule entre "Se connecter" et "Première fois ici ?"
     function switchAuthMode(mode) {
-      hideMessage();
-      const loginForm = document.getElementById('login-form');
-      const registerForm = document.getElementById('register-form');
+      clearAuthMessage();
       const tabLogin = document.getElementById('tab-login');
       const tabRegister = document.getElementById('tab-register');
+      const loginForm = document.getElementById('login-form');
+      const registerForm = document.getElementById('register-form');
 
       if (mode === 'register') {
+        tabLogin.classList.remove('tab-active-login');
+        tabLogin.classList.add('text-slate-400', 'hover:text-white');
+        tabRegister.classList.add('tab-active-register');
+        tabRegister.classList.remove('text-slate-400', 'hover:text-white');
         loginForm.classList.add('hidden');
         registerForm.classList.remove('hidden');
-
-        tabRegister.classList.add('tab-active-register');
-        tabRegister.classList.remove('text-slate-400');
-
-        tabLogin.classList.remove('tab-active-login');
-        tabLogin.classList.add('text-slate-400');
       } else {
+        tabRegister.classList.remove('tab-active-register');
+        tabRegister.classList.add('text-slate-400', 'hover:text-white');
+        tabLogin.classList.add('tab-active-login');
+        tabLogin.classList.remove('text-slate-400', 'hover:text-white');
         registerForm.classList.add('hidden');
         loginForm.classList.remove('hidden');
-
-        tabLogin.classList.add('tab-active-login');
-        tabLogin.classList.remove('text-slate-400');
-
-        tabRegister.classList.remove('tab-active-register');
-        tabRegister.classList.add('text-slate-400');
       }
     }
 
-    // Afficher / masquer le mot de passe
     function togglePassword(inputId, btn) {
       const input = document.getElementById(inputId);
-      if (input.type === 'password') {
-        input.type = 'text';
-        btn.textContent = '🙈';
-      } else {
-        input.type = 'password';
-        btn.textContent = '👁';
-      }
+      if (!input) return;
+      const isPassword = input.type === 'password';
+      input.type = isPassword ? 'text' : 'password';
+      if (btn) btn.textContent = isPassword ? '🙈' : '👁';
     }
 
-    // Traitement de la connexion ("Se connecter")
     function handleLogin(event) {
       event.preventDefault();
-      hideMessage();
+      clearAuthMessage();
 
-      const usernameRaw = document.getElementById('login-username').value.trim();
-      const password = document.getElementById('login-password').value;
-      const key = usernameRaw.toLowerCase();
+      const usernameRaw = (document.getElementById('login-username').value || '').trim();
+      const password = document.getElementById('login-password').value || '';
+      const remember = document.getElementById('remember-me').checked;
 
       if (!usernameRaw || !password) {
-        showMessage('Merci de remplir ton pseudo et ton mot de passe.');
+        showAuthMessage('Merci de remplir ton pseudo et ton mot de passe.');
         return;
       }
 
       const accounts = getAccounts();
+      const key = usernameRaw.toLowerCase();
       const user = accounts[key];
 
-      if (!user) {
-        showMessage('Aucun compte trouvé avec ce pseudo. Clique sur "Première fois ici ?" pour créer le tien !');
+      if (!user || user.provider !== 'local') {
+        showAuthMessage("Aucun compte trouvé avec ce pseudo. Clique sur « Première fois ici ? » pour t'inscrire.");
         return;
       }
 
       if (user.password !== password) {
-        showMessage('Mot de passe incorrect. Réessaie !');
+        showAuthMessage('Mot de passe incorrect.');
         return;
       }
 
       saveSession({
         username: user.username,
-        email: user.email || null,
         balance: user.balance,
-        provider: user.provider || 'local',
+        provider: 'local',
         isGuest: false
-      });
+      }, remember);
 
-      launchHubTransition(user);
+      launchHubTransition(user, false);
     }
 
-    // Traitement de l'inscription ("Première fois ici ?")
     function handleRegister(event) {
       event.preventDefault();
-      hideMessage();
+      clearAuthMessage();
 
-      const usernameRaw = document.getElementById('reg-username').value.trim();
-      const password = document.getElementById('reg-password').value;
-      const confirm = document.getElementById('reg-confirm').value;
-      const key = usernameRaw.toLowerCase();
+      const usernameRaw = (document.getElementById('reg-username').value || '').trim();
+      const password = document.getElementById('reg-password').value || '';
+      const confirm = document.getElementById('reg-confirm').value || '';
 
-      if (usernameRaw.length < 3) {
-        showMessage('Ton pseudo doit contenir au moins 3 caractères.');
+      if (usernameRaw.length < 3 || usernameRaw.length > 18) {
+        showAuthMessage('Ton pseudo doit contenir entre 3 et 18 caractères.');
         return;
       }
 
       if (password.length < 4) {
-        showMessage('Ton mot de passe doit contenir au moins 4 caractères.');
+        showAuthMessage('Le mot de passe doit contenir au moins 4 caractères.');
         return;
       }
 
       if (password !== confirm) {
-        showMessage('Les deux mots de passe ne correspondent pas.');
+        showAuthMessage('Les deux mots de passe ne correspondent pas.');
         return;
       }
 
       const accounts = getAccounts();
+      const key = usernameRaw.toLowerCase();
+
       if (accounts[key]) {
-        showMessage('Ce pseudo est déjà pris ! Choisis-en un autre ou connecte-toi.');
+        showAuthMessage('Ce pseudo est déjà pris. Choisis-en un autre ou connecte-toi.');
         return;
       }
 
@@ -910,6 +648,7 @@
         password: password,
         balance: 100,
         provider: 'local',
+        hasSeenCinematic: true,
         createdAt: new Date().toISOString()
       };
 
@@ -922,7 +661,8 @@
         isGuest: false
       });
 
-      launchHubTransition(newUser);
+      // Première inscription -> envoi vers cinematic.html
+      launchHubTransition(newUser, true);
     }
 
     // Connexion rapide en mode Invité (sans bonus de jetons)
@@ -934,22 +674,68 @@
         isGuest: true
       };
       saveSession(guestUser);
-      launchHubTransition(guestUser);
+      launchHubTransition(guestUser, false);
     }
 
-    // Transition animée et redirection vers hub.html
-    function launchHubTransition(user) {
+    // Redirection finale vers cinematic.html (première fois) ou hub.html
+    async function redirectToDestination(user, targetFile = 'hub.html') {
+      try {
+        if (window.location.protocol === 'file:') {
+          window.location.href = targetFile;
+          return;
+        }
+        if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
+          const response = await fetch(targetFile, { method: 'HEAD' });
+          if (response.ok) {
+            window.location.href = targetFile;
+            return;
+          }
+        }
+      } catch (err) {
+        // Repli silencieux si le fichier cible n'est pas encore présent dans l'aperçu
+      }
+
+      const overlay = document.getElementById('access-overlay');
+      const avatarEl = document.getElementById('overlay-avatar');
+      const welcomeEl = document.getElementById('overlay-welcome');
+      const balanceEl = document.getElementById('overlay-balance');
+      const loadingEl = document.getElementById('overlay-loading');
+      const fallbackEl = document.getElementById('overlay-fallback');
+      const fallbackText = document.getElementById('overlay-fallback-text');
+      const fallbackLink = document.getElementById('overlay-fallback-link');
+
+      avatarEl.textContent = (user.username || 'V').charAt(0).toUpperCase();
+      welcomeEl.textContent = `BIENVENUE, ${user.username.toUpperCase()}`;
+      balanceEl.textContent = `Solde : ${Number(user.balance).toLocaleString('fr-FR')} Jetons Crousty`;
+
+      fallbackText.innerHTML = `Session enregistrée ! Place <code class="text-[#00f0ff] font-semibold">${targetFile}</code> dans le même dossier pour y accéder automatiquement.`;
+      fallbackLink.href = targetFile;
+      fallbackLink.textContent = `Ouvrir ${targetFile}`;
+
+      loadingEl.classList.add('hidden');
+      fallbackEl.classList.remove('hidden');
+      overlay.classList.add('active');
+    }
+
+    // Transition animée puis redirection vers cinematic.html (1re fois) ou hub.html
+    function launchHubTransition(user, isFirstTime = false) {
+      const targetFile = isFirstTime ? 'cinematic.html' : 'hub.html';
       const overlay = document.getElementById('access-overlay');
       const avatarEl = document.getElementById('overlay-avatar');
       const welcomeEl = document.getElementById('overlay-welcome');
       const balanceEl = document.getElementById('overlay-balance');
       const progressEl = document.getElementById('overlay-progress');
       const loadingEl = document.getElementById('overlay-loading');
+      const loadingText = document.getElementById('overlay-loading-text');
       const fallbackEl = document.getElementById('overlay-fallback');
 
       avatarEl.textContent = (user.username || 'V').charAt(0).toUpperCase();
       welcomeEl.textContent = `BIENVENUE, ${user.username.toUpperCase()}`;
       balanceEl.textContent = `Solde : ${Number(user.balance).toLocaleString('fr-FR')} Jetons Crousty`;
+
+      if (loadingText) {
+        loadingText.textContent = isFirstTime ? 'Lancement de la cinématique...' : 'Chargement du Hub...';
+      }
 
       loadingEl.classList.remove('hidden');
       fallbackEl.classList.add('hidden');
@@ -960,26 +746,8 @@
         progressEl.style.width = '100%';
       }, 80);
 
-      setTimeout(async () => {
-        const targetFile = 'hub.html';
-        try {
-          if (window.location.protocol === 'file:') {
-            window.location.href = targetFile;
-            return;
-          }
-          if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
-            const response = await fetch(targetFile, { method: 'HEAD' });
-            if (response.ok) {
-              window.location.href = targetFile;
-              return;
-            }
-          }
-        } catch (err) {
-          // Repli silencieux si hub.html n'est pas encore créé dans l'aperçu
-        }
-
-        loadingEl.classList.add('hidden');
-        fallbackEl.classList.remove('hidden');
+      setTimeout(() => {
+        redirectToDestination(user, targetFile);
       }, 950);
     }
 
@@ -987,8 +755,6 @@
       document.getElementById('access-overlay').classList.remove('active');
     }
 
-    // =========================================================
-    // 2. ARRIÈRE-PLAN ANIMÉ VICE CITY (GRILLE NÉON + JETONS)
     // =========================================================
     // 2. ARRIÈRE-PLAN ANIMÉ VICE CITY (SKYLINE, PALMIERS, SOLEIL, JETONS)
     // =========================================================
